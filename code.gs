@@ -1,7 +1,6 @@
 const LEGACY_SPREADSHEET_ID = '1xguSZeNZD-lXfcFQosPgUqaKvT06f_XNXDQuibg5SYM';
 const SHEET_NAME = 'Internships';
 const SETTINGS_SHEET_NAME = 'Settings';
-const REGISTRY_PROPERTY = 'TRACKER_REGISTRY';
 const DEFAULT_TRACKER_PROPERTY = 'DEFAULT_TRACKER_ID';
 
 const DATA_HEADERS = [
@@ -22,6 +21,7 @@ const DEFAULT_SETTINGS = [
   ['Student Page Intro', 'Browse internship opportunities available to students.'],
   ['Contact Email', ''],
   ['Public Listings Enabled', 'TRUE'],
+  ['Show Supporting Documents to Students', 'FALSE'],
   ['Supporting Documents Folder ID', '']
 ];
 
@@ -84,7 +84,6 @@ function initializeTracker() {
 
   const trackerId = Utilities.getUuid().replace(/-/g, '');
   registerTracker_(trackerId, spreadsheet.getId());
-  PropertiesService.getScriptProperties().setProperty(DEFAULT_TRACKER_PROPERTY, trackerId);
 
   const appOwner = PropertiesService.getScriptProperties().getProperty('CENTRAL_APP_OWNER_EMAIL');
   if (appOwner && appOwner.toLowerCase() !== Session.getEffectiveUser().getEmail().toLowerCase()) {
@@ -325,6 +324,7 @@ function getStudentInternships_(spreadsheetId) {
   const headers = ensureDataColumns_(sheet);
   if (sheet.getLastRow() < 2) return [];
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+  const showDocuments = isSettingTrue_(getSettings_(spreadsheetId)['Show Supporting Documents to Students']);
   const index = Object.fromEntries(headers.map((header, i) => [header, i]));
   const formatDate = value => value instanceof Date
     ? Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd')
@@ -348,7 +348,7 @@ function getStudentInternships_(spreadsheetId) {
       contact_name: String(row[index['Provider Contact Name']] || ''),
       contact_email: String(row[index['Provider Contact Email']] || ''),
       description: String(row[index['Internship Description']] || ''),
-      supporting_documents: String(row[index['Supporting Documents']] || '')
+      supporting_documents: showDocuments ? String(row[index['Supporting Documents']] || '') : ''
     }));
 }
 
