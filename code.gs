@@ -179,8 +179,9 @@ function getPublicWebAppUrl_() {
     properties.setProperty(PUBLIC_WEB_APP_URL_PROPERTY, url);
   }
 
-  url = String(url).trim().replace(/\\/$/, '');
-  if (!/^https:\/\/script\\.google\\.com\/macros\/s\/[^/]+\/exec$/.test(url)) {
+  url = String(url).trim();
+  if (url.endsWith('/')) url = url.slice(0, -1);
+  if (!url.startsWith('https://script.google.com/macros/s/') || !url.endsWith('/exec')) {
     throw new Error('The PUBLIC_WEB_APP_URL script property must contain the deployed web app URL ending in /exec.');
   }
   return url;
