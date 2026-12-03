@@ -17,7 +17,7 @@ A centrally maintained Google Apps Script application with a Google Sheets add-o
 
 ### Internships
 
-The add-on creates the required headers and preserves existing columns/data. `Publish to Students` is a checkbox column that controls whether a row appears on the student page. New submissions default to published. Existing rows are migrated to published when this column is first added; staff can uncheck it to hide an opportunity.
+The add-on creates the required headers and preserves existing columns/data. `Publish to Students` is a checkbox column that controls whether a row appears on the student page. New submissions and existing rows default to unpublished. Staff check the box to publish an opportunity to students after reviewing it.
 
 ### Settings
 
