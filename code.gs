@@ -540,7 +540,9 @@ function getSupportingDocumentsFolder_(spreadsheetId) {
     .filter(Boolean);
   const owner = spreadsheet.getOwner();
   if (owner && owner.getEmail()) editorEmails.push(owner.getEmail());
-  const uniqueEmails = [...new Set(editorEmails)];
+  const executingEmail = Session.getEffectiveUser().getEmail().toLowerCase();
+  const uniqueEmails = [...new Set(editorEmails)]
+    .filter(email => email.toLowerCase() !== executingEmail);
   if (uniqueEmails.length) folder.addEditors(uniqueEmails);
   return folder;
 }
