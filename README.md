@@ -1,77 +1,74 @@
 # NBSS Internship Tracker
 
-A centrally maintained Google Apps Script application with a Google Sheets add-on and a public web application. Each department or program keeps its own spreadsheet and internship records.
+A single Google Apps Script web application backed by one central Google Spreadsheet. Every department has its own submission form and student opportunity portal, while administrators manage all departments and records in one place.
 
 ## Architecture
 
-- One Apps Script project contains the Sheets add-on and web application.
-- The add-on initializes the spreadsheet currently open in Google Sheets.
-- Each initialized spreadsheet has an `Internships` tab and a `Settings` tab.
-- The central Apps Script project's Script Properties hold tracker-ID-to-spreadsheet-ID mappings. Internship records remain in the department spreadsheets.
-- The web application uses `?tracker=...` to select the spreadsheet.
-- Provider submission: `/exec?tracker=TRACKER_ID`
-- Student listings: `/exec?tracker=TRACKER_ID&view=students`
-- Provider edit links include the tracker ID and a random edit token.
+- One standalone Apps Script project.
+- One central spreadsheet (the existing Piano Technology tracker spreadsheet is reused).
+- One shared web application with department-specific URLs.
+- Department configuration and all opportunity records live in the central spreadsheet.
+- No Google Sheets add-on, Marketplace listing, per-department spreadsheet, or per-department Apps Script project is required.
 
-## Spreadsheet tabs
+## Spreadsheet structure
 
-### Internships
-
-The add-on creates the required headers and preserves existing columns/data. `Publish to Students` is a checkbox column that controls whether a row appears on the student page. New submissions and existing rows default to unpublished. Staff check the box to publish an opportunity to students after reviewing it.
-
-### Settings
-
-Settings are ordinary key/value rows and are edited directly in Google Sheets. The two visibility settings are checkboxes. Current settings:
-
-| Setting | Purpose |
+| Tab | Purpose |
 | --- | --- |
-| Department Name | Department or program label |
-| School Name | School label displayed on public pages |
-| Application Title | Provider form heading and browser title |
-| Submission Page Intro | Introductory text on the provider form |
-| Student Page Title | Student listings heading |
-| Student Page Intro | Introductory text on student listings |
-| Contact Email | Department contact configuration |
-| Public Listings Enabled | Enables/disables the student listings page |
-| Show Supporting Documents to Students | Controls whether document links appear on the student page |
-| Supporting Documents Folder ID | System-managed Drive folder reference |
+| Departments | Department IDs, names, active status, page titles, instructions, contact email, visibility settings, and document folder IDs |
+| Internships | All department opportunities in one table, identified by Department ID |
+| Students | Shared student directory structure, with each student associated with a department |
+| Applications | Shared application-tracking structure, associated with departments, students, and opportunities |
 
-Do not rename the setting keys in column A. Edit their values in column B.
+### Managing departments
 
-Supporting document links are hidden from students by default. If enabled, make sure the files themselves have appropriate Google Drive sharing permissions. The application does not automatically make uploaded documents public.
+Administrators add and edit departments directly in the Departments tab. Each department needs a unique URL-safe ID, such as piano-technology or cabinetmaking.
 
-## Initial setup and deployment
+Required columns are created automatically. For a new department, add a row with:
+- Department ID: unique lowercase identifier using letters, numbers, and hyphens
+- Department Name
+- Active: checked
+- Application Title
+- Submission Page Intro
+- Student Page Title
+- Student Page Intro
+- Contact Email
+- Public Listings Enabled: checked when listings should be visible
+- Show Supporting Documents to Students: unchecked unless document links are intentionally public
+- Supporting Documents Folder ID: leave blank; the application creates this folder on first upload
 
-The add-on and web app must be deployed from the same Apps Script project.
+Do not rename the column headers. Do not reuse a Department ID after deleting or renaming a department.
 
-1. Create or open the central Apps Script project and add `code.gs`, `form.html`, and `students.html`. Enable **Show "appsscript.json" manifest file in editor** and add the repository's manifest.
-2. In **Project Settings → Script Properties**, add:
-   - `CENTRAL_APP_OWNER_EMAIL`: the Google account that owns the web app deployment and will execute web-app requests.
-3. Deploy the web app:
-   - **Execute as:** the deploying account.
-   - **Who has access:** Anyone.
-   - Use the deployed URL ending in `/exec`.
-4. Deploy and publish the project as a Google Sheets Editor add-on. For NBSS-only distribution, use a private Google Workspace Marketplace listing or the school's approved internal distribution method.
-5. Users install the add-on and select **Extensions → NBSS Internship Tracker → Create a new tracker spreadsheet**. They can also open an existing spreadsheet and choose **Initialize this spreadsheet**.
-6. The add-on creates the tabs, registers the spreadsheet, and shares it with `CENTRAL_APP_OWNER_EMAIL` so the web app can read and write it.
-7. Users edit the Settings tab directly. Use the add-on menu to retrieve the submission and student listing URLs.
+## Department URLs
 
-The central deployment account must be permitted to access each tracker spreadsheet. If the account cannot be added as an editor by the add-on, share the spreadsheet with it manually.
+Use the deployed web app URL ending in /exec.
 
-## Existing Piano tracker migration
+- Provider submission: /exec?department=DEPARTMENT_ID
+- Provider edit: generated automatically after submission; edit tokens are department-scoped.
+- Student opportunity portal: /exec?department=DEPARTMENT_ID&view=students
 
-The legacy spreadsheet ID is retained in `LEGACY_SPREADSHEET_ID`.
+The Piano Technology department uses piano-technology. The legacy tracker query parameter remains accepted for old links during transition.
 
-After the central web app has been deployed and the owner account has access to that spreadsheet, run `migrateLegacyTracker` once from the Apps Script editor. This registers the existing Piano spreadsheet, renames the old `Internship Opportunities` tab to `Internships` when needed, adds missing columns and creates the Settings tab. It also sets a default tracker ID so the old root `/exec` URL continues to resolve to the Piano tracker. Newly provisioned trackers must use their explicit tracker URLs.
+## Setup and deployment
 
-Review the generated Settings values before distributing the Piano links.
+1. Open the existing Apps Script project associated with the internship tracker.
+2. Replace code.gs, form.html, and students.html with the repository versions. Replace appsscript.json as well.
+3. In Project Settings → Script Properties, set PUBLIC_WEB_APP_URL to the existing deployed web app URL ending in /exec. The code includes the previously configured URL as a fallback.
+4. In the Apps Script editor, run initializeCentralDatabase once and authorize spreadsheet and Drive access. This reuses the existing Piano Technology spreadsheet, adds the central tabs, and assigns existing opportunity rows to Piano Technology. It does not delete existing opportunity data.
+5. Deploy → Manage deployments → Edit the web app deployment, select a new version, and deploy.
+   - Execute as: the account that owns the central spreadsheet and uploaded files.
+   - Who has access: Anyone (the public submission form and public listings require this).
+6. Test the Piano Technology submission and student URLs.
+7. Add additional department rows to the Departments tab and distribute their department-specific URLs.
 
-## Important operational notes
+## Data and privacy
 
-- The public web app runs as the central deployment account. That account therefore needs editor access to every registered spreadsheet and access to the Drive folder where uploaded documents are stored.
-- The student page and provider form are public when the web app deployment is configured for anyone. Do not put private student or provider information in public-facing fields.
-- The provider edit token is a bearer credential. Anyone with an edit URL can edit that opportunity; share edit links only with the intended provider.
-- The `Publish to Students` column should be used to hide drafts or opportunities that are not ready for students.
-- Uploaded files are stored in a department-specific folder created by the central deployment account. Document links are not shown to students unless the corresponding setting is enabled.
-- Script Properties store one `TRACKER_<trackerId>` entry per spreadsheet. This avoids a single oversized registry property; Google Apps Script still imposes an overall Script Properties storage quota.
-- Deploying a new web-app version updates the shared application for all tracker IDs. The add-on is distributed separately through its Marketplace deployment.
+- All opportunities are stored in the single Internships tab. Do not create a separate spreadsheet for a department.
+- New opportunities default to unpublished. Administrators check Publish to Students after review.
+- Supporting documents are stored in a Drive folder per department. Links are hidden from students unless the department setting explicitly enables them.
+- The public student page currently provides searchable/filterable opportunity listings. The Students and Applications tabs establish the shared data model for the next student-account/application workflow; student sign-in, application submission, and application-status views are not yet implemented in this version.
+- The public form uses bearer edit tokens. Anyone with an edit link can edit that opportunity; share those links only with the intended provider.
+- The web app executes as its deployment owner. That account must retain access to the central spreadsheet and Drive.
+
+## Legacy migration
+
+The existing Piano Technology spreadsheet is reused as the central spreadsheet. The setup function renames Internship Opportunities to Internships if necessary, adds missing columns, and assigns any existing unassigned opportunity rows to piano-technology. Existing records and document links are preserved.
