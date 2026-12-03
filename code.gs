@@ -27,7 +27,7 @@ const DEFAULT_SETTINGS = [
 
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createMenu('NBSS Internship Tracker')
+    .createAddonMenu()
     .addItem('Initialize this spreadsheet', 'initializeTracker')
     .addSeparator()
     .addItem('Create edit link for selected row', 'createEditLinkForSelectedRow')
@@ -278,6 +278,9 @@ function saveInternshipOpportunity(trackerId, data) {
   }
 
   if (!token) token = Utilities.getUuid();
+  const publishValue = rowNumber
+    ? sheet.getRange(rowNumber, headerMap['Publish to Students']).getValue() !== false
+    : true;
   const values = {
     'Opportunity Provider': textValue(data.provider),
     'Location': textValue(data.location),
@@ -298,7 +301,7 @@ function saveInternshipOpportunity(trackerId, data) {
     'Internship Description': textValue(data.description),
     'Supporting Documents': documentLinks,
     'Edit Token': token,
-    'Publish to Students': true
+    'Publish to Students': publishValue
   };
 
   if (rowNumber) {
@@ -480,22 +483,21 @@ function getSupportingDocumentsFolder_(spreadsheetId) {
 }
 
 function registerTracker_(trackerId, spreadsheetId) {
-  const properties = PropertiesService.getScriptProperties();
-  const registry = JSON.parse(properties.getProperty(REGISTRY_PROPERTY) || '{}');
-  registry[trackerId] = spreadsheetId;
-  properties.setProperty(REGISTRY_PROPERTY, JSON.stringify(registry));
+  PropertiesService.getScriptProperties().setProperty('TRACKER_' + trackerId, spreadsheetId);
 }
 
 function getTracker_(trackerId) {
   if (!trackerId) return null;
-  const registry = JSON.parse(PropertiesService.getScriptProperties().getProperty(REGISTRY_PROPERTY) || '{}');
-  const spreadsheetId = registry[trackerId];
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty('TRACKER_' + trackerId);
   return spreadsheetId ? { trackerId: trackerId, spreadsheetId: spreadsheetId } : null;
 }
 
 function getTrackerIdForSpreadsheet_(spreadsheetId) {
-  const registry = JSON.parse(PropertiesService.getScriptProperties().getProperty(REGISTRY_PROPERTY) || '{}');
-  return Object.keys(registry).find(id => registry[id] === spreadsheetId) || '';
+  const properties = PropertiesService.getScriptProperties().getProperties();
+  const entry = Object.keys(properties).find(key =>
+    key.indexOf('TRACKER_') === 0 && properties[key] === spreadsheetId
+  );
+  return entry ? entry.substring('TRACKER_'.length) : '';
 }
 
 function requireCurrentTrackerId_() {
