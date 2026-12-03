@@ -1,16 +1,17 @@
 const DB_PROPERTY = 'NBSS_CENTRAL_SPREADSHEET_ID';
+const WEB_APP_URL_PROPERTY = 'NBSS_WEB_APP_URL';
+const STUDENT_EMAIL_DOMAIN = '@nbss.edu';
 const SHEETS = {
   Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID'],
   Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Link','Publish to Students'],
-  Students: ['Student ID','Email','First Name','Last Name','Created At','Updated At'],
-  StudentDepartments: ['Student ID','Department ID','Joined At','Active'],
-  Applications: ['Application ID','Department ID','Opportunity ID','Student ID','Submitted At','Status','Cover Letter','Resume URL','Administrator Notes'],
+  Applications: ['Application ID','Department ID','Opportunity ID','Student Email','Submitted At','Status','Cover Letter','Resume URL','Administrator Notes'], 
   LoginCodes: ['Email','Code Hash','Expires At','Attempts','Created At']
 };
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Internship Tracker')
     .addItem('Initialize / repair database', 'initializeCentralDatabase')
+    .addItem('Set deployed web app URL', 'setDeployedWebAppUrl')
     .addItem('Show department portal URLs', 'showDepartmentPortalUrls')
     .addToUi();
 }
@@ -57,8 +58,30 @@ function doGet(e) {
   }
 }
 
+function setDeployedWebAppUrl() {
+  const ui = SpreadsheetApp.getUi();
+  const current = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY) || '';
+  const result = ui.prompt('Set deployed web app URL', 'Paste the full deployed URL ending in /exec. Current value: ' + (current || 'not set'), ui.ButtonSet.OK_CANCEL);
+  if (result.getSelectedButton() !== ui.Button.OK) return;
+  const url = String(result.getResponseText() || '').trim();
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url)) {
+    ui.alert('Invalid URL. Paste the deployed Apps Script web app URL ending in /exec.');
+    return;
+  }
+  PropertiesService.getScriptProperties().setProperty(WEB_APP_URL_PROPERTY, url);
+  ui.alert('Web app URL saved. Department portal links can now be generated.');
+}
+
+function webAppUrl_() {
+  const deployed = ScriptApp.getService().getUrl();
+  if (deployed) return deployed;
+  const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
+  if (saved) return saved;
+  throw new Error('The deployed web app URL is not set. Deploy the project as a web app, then choose Internship Tracker → Set deployed web app URL and paste the URL ending in /exec.');
+}
+
 function showDepartmentPortalUrls() {
-  const base = ScriptApp.getService().getUrl();
+  const base = webAppUrl_();
   const rows = getRows_('Departments');
   const links = rows.filter(r => truth_(r.Active)).map(r => {
     const id = normalizeId_(r['Department ID']);
@@ -124,7 +147,7 @@ function saveInternshipOpportunity(departmentId, data) {
   const output = headers.map(h => Object.prototype.hasOwnProperty.call(record,h) ? record[h] : (h==='Edit Link' ? '' : (rowNo ? old[ix[h]] : '')));
   if (rowNo) sh.getRange(rowNo,1,1,headers.length).setValues([output]);
   else { rowNo=sh.getLastRow()+1; sh.getRange(rowNo,1,1,headers.length).setValues([output]); }
-  const link = ScriptApp.getService().getUrl() + '?department=' + encodeURIComponent(normalizeId_(departmentId)) + '&token=' + encodeURIComponent(token);
+  const link = webAppUrl_() + '?department=' + encodeURIComponent(normalizeId_(departmentId)) + '&token=' + encodeURIComponent(token);
   sh.getRange(rowNo,ix['Edit Link']+1).setValue(link);
   return {success:true,message:data.edit_token ? 'Your changes have been saved.' : 'Your submission has been recorded.'};
 }
@@ -133,7 +156,7 @@ function sendStudentCode(departmentId, email) {
   const dept = requireDepartment_(departmentId);
   if (!truth_(dept['Public Listings Enabled'])) throw new Error('Student access is not enabled.');
   email = normalizeEmail_(email);
-  if (!validEmail_(email)) throw new Error('Enter a valid school email address.');
+  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) throw new Error('Use your NBSS email address (ending in ' + STUDENT_EMAIL_DOMAIN + ').');
   const code = String(Math.floor(100000 + Math.random()*900000));
   const hash = digest_(email + ':' + code);
   const sh = db_().getSheetByName('LoginCodes');
@@ -147,6 +170,7 @@ function sendStudentCode(departmentId, email) {
 function verifyStudentCode(departmentId, email, code) {
   const dept = requireDepartment_(departmentId);
   email = normalizeEmail_(email);
+  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) throw new Error('Use your NBSS email address (ending in ' + STUDENT_EMAIL_DOMAIN + ').');
   code = String(code || '').trim();
   const sh = db_().getSheetByName('LoginCodes');
   const rows = sh.getDataRange().getValues();
@@ -158,18 +182,14 @@ function verifyStudentCode(departmentId, email, code) {
     throw new Error('The code is incorrect.');
   }
   sh.deleteRow(rowNo);
-  const student = findOrCreateStudent_(email);
-  const sd = db_().getSheetByName('StudentDepartments');
-  const links = getRows_('StudentDepartments');
-  if(!links.some(r=>String(r['Student ID'])===student.id && String(r['Department ID'])===normalizeId_(departmentId))) sd.appendRow([student.id,normalizeId_(departmentId),new Date(),true]);
   const session = Utilities.getUuid();
-  CacheService.getScriptCache().put('student_session_' + session, JSON.stringify({studentId:student.id,email:email,departmentId:normalizeId_(departmentId)}), 21600);
-  return {success:true,session:session,student:{firstName:student.firstName,lastName:student.lastName,email:email},portal:getStudentPortalData_(student.id,normalizeId_(departmentId))};
+  CacheService.getScriptCache().put('student_session_' + session, JSON.stringify({email:email,departmentId:normalizeId_(departmentId)}), 21600);
+  return {success:true,session:session,student:{email:email},portal:getStudentPortalData_(email,normalizeId_(departmentId))};
 }
 
 function getStudentPortalData(sessionToken) {
   const session = studentSession_(sessionToken);
-  return getStudentPortalData_(session.studentId,session.departmentId);
+  return getStudentPortalData_(session.email,session.departmentId);
 }
 
 function submitStudentApplication(sessionToken, payload) {
@@ -179,7 +199,7 @@ function submitStudentApplication(sessionToken, payload) {
   const opportunity = getRows_('Internships').find(r=>String(r['Opportunity ID'])===oppId && normalizeId_(r['Department ID'])===session.departmentId && truth_(r['Publish to Students']));
   if(!opportunity) throw new Error('This internship is no longer available.');
   if(new Date(opportunity['Application Deadline']).getTime()<new Date(new Date().toDateString()).getTime()) throw new Error('The application deadline has passed.');
-  const existing = getRows_('Applications').find(r=>String(r['Opportunity ID'])===oppId && String(r['Student ID'])===session.studentId);
+  const existing = getRows_('Applications').find(r=>String(r['Opportunity ID'])===oppId && normalizeEmail_(r['Student Email'])===session.email);
   if(existing) throw new Error('You have already applied to this opportunity.');
   const cover = String(payload.coverLetter || '').trim();
   if(!cover) throw new Error('Enter a cover letter or statement of interest.');
@@ -191,27 +211,19 @@ function submitStudentApplication(sessionToken, payload) {
     file.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);
     resumeUrl=file.getUrl();
   }
-  db_().getSheetByName('Applications').appendRow([Utilities.getUuid(),session.departmentId,oppId,session.studentId,new Date(),'Submitted',cover,resumeUrl,'']);
-  return {success:true,message:'Your application has been submitted.',portal:getStudentPortalData_(session.studentId,session.departmentId)};
+  db_().getSheetByName('Applications').appendRow([Utilities.getUuid(),session.departmentId,oppId,session.email,new Date(),'Submitted',cover,resumeUrl,'']);
+  return {success:true,message:'Your application has been submitted.',portal:getStudentPortalData_(session.email,session.departmentId)};
 }
 
-function getStudentPortalData_(studentId, departmentId) {
+function getStudentPortalData_(studentEmail, departmentId) {
   const opportunities=getRows_('Internships').filter(r=>normalizeId_(r['Department ID'])===departmentId && truth_(r['Publish to Students']))
     .map(r=>({id:String(r['Opportunity ID']),provider:String(r['Opportunity Provider']||''),location:String(r['Location']||''),startDate:formatDate_(r['Start Date']),duration:r['Duration']||'',durationUnit:String(r['Duration Unit']||''),internCount:r['Number of Interns']||'',housing:truth_(r['Housing Provided']),meals:truth_(r['Meals Provided']),car:String(r['Car Requirement']||''),compensation:r['Unpaid Internship']?'Unpaid':(r['Compensation Amount (USD)']?'$'+Number(r['Compensation Amount (USD)']).toLocaleString()+' '+String(r['Compensation Frequency']||''):'Not specified'),unpaid:truth_(r['Unpaid Internship']),overtime:truth_(r['Overtime Available']),deadline:formatDate_(r['Application Deadline']),description:String(r['Internship Description']||''),documents:truth_(getDepartment_(departmentId)['Show Supporting Documents to Students'])?String(r['Supporting Documents']||''):''}));
-  const applications=getRows_('Applications').filter(r=>String(r['Student ID'])===studentId && normalizeId_(r['Department ID'])===departmentId).map(a=>{
+  const applications=getRows_('Applications').filter(r=>normalizeEmail_(r['Student Email'])===studentEmail && normalizeId_(r['Department ID'])===departmentId).map(a=>{
     const o=opportunities.find(x=>x.id===String(a['Opportunity ID']));
     const source=getRows_('Internships').find(x=>String(x['Opportunity ID'])===String(a['Opportunity ID']));
     return {id:String(a['Application ID']),opportunityId:String(a['Opportunity ID']),provider:source?String(source['Opportunity Provider']):'Internship',submitted:formatDate_(a['Submitted At']),status:String(a.Status||'Submitted'),notes:String(a['Administrator Notes']||'')};
   });
   return {opportunities:opportunities,applications:applications};
-}
-
-function findOrCreateStudent_(email) {
-  const sh=db_().getSheetByName('Students'), rows=sh.getDataRange().getValues(), headers=rows[0];
-  const idx=Object.fromEntries(headers.map((h,i)=>[h,i]));
-  for(let i=1;i<rows.length;i++) if(String(rows[i][idx.Email]).toLowerCase()===email) return {id:String(rows[i][idx['Student ID']]),firstName:String(rows[i][idx['First Name']]||''),lastName:String(rows[i][idx['Last Name']]||'')};
-  const id=Utilities.getUuid(); sh.appendRow([id,email,'','',new Date(),new Date()]);
-  return {id:id,firstName:'',lastName:''};
 }
 
 function getOpportunityByToken_(departmentId, token) {
