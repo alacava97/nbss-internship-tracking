@@ -447,18 +447,21 @@ function ensureDataColumns_(sheet) {
     }
   });
   const publishIndex = headers.indexOf('Publish to Students') + 1;
-  if (sheet.getLastRow() > 1 && publishIndex > 0) {
-    const range = sheet.getRange(2, publishIndex, sheet.getLastRow() - 1, 1);
-    const values = range.getValues();
-    let changed = false;
-    values.forEach(row => {
-      if (row[0] === '') {
-        row[0] = false;
-        changed = true;
-      }
-    });
-    if (changed) range.setValues(values);
-    range.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  if (publishIndex > 0) {
+    const checkboxRule = SpreadsheetApp.newDataValidation().requireCheckbox().build();
+    sheet.getRange(2, publishIndex, Math.max(sheet.getMaxRows() - 1, 1), 1).setDataValidation(checkboxRule);
+    if (sheet.getLastRow() > 1) {
+      const range = sheet.getRange(2, publishIndex, sheet.getLastRow() - 1, 1);
+      const values = range.getValues();
+      let changed = false;
+      values.forEach(row => {
+        if (row[0] === '') {
+          row[0] = false;
+          changed = true;
+        }
+      });
+      if (changed) range.setValues(values);
+    }
   }
   return headers;
 }
