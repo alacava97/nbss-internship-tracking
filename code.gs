@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = [
 function onOpen() {
   SpreadsheetApp.getUi()
     .createAddonMenu()
+    .addItem('Create a new tracker spreadsheet', 'createNewTrackerSpreadsheet')
     .addItem('Initialize this spreadsheet', 'initializeTracker')
     .addSeparator()
     .addItem('Create edit link for selected row', 'createEditLinkForSelectedRow')
@@ -46,6 +47,49 @@ function onHomepage() {
     .addSection(CardService.newCardSection()
       .addWidget(CardService.newTextParagraph().setText('Use the NBSS Internship Tracker menu in Google Sheets to initialize this spreadsheet, create provider edit links, and retrieve the public pages. Settings are edited directly in the Settings sheet.')))
     .build();
+}
+
+function createNewTrackerSpreadsheet() {
+  const appOwner = PropertiesService.getScriptProperties().getProperty('CENTRAL_APP_OWNER_EMAIL');
+  if (!appOwner) throw new Error('The add-on has not been configured. The application owner must set CENTRAL_APP_OWNER_EMAIL in the Apps Script project properties before trackers can be initialized.');
+
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    'Create Internship Tracker',
+    'Enter the department or program name:',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (response.getSelectedButton() !== ui.Button.OK) return;
+  const department = response.getResponseText().trim();
+  if (!department) throw new Error('A department or program name is required.');
+
+  const spreadsheet = SpreadsheetApp.create(department + ' Internship Tracker');
+  initializeTrackerSpreadsheet_(spreadsheet, department, appOwner);
+  ui.alert(
+    'Tracker created',
+    'Your independent internship tracker is ready. Open the spreadsheet to edit its Settings tab.\n\nSpreadsheet: ' + spreadsheet.getUrl(),
+    ui.ButtonSet.OK
+  );
+}
+
+function initializeTrackerSpreadsheet_(spreadsheet, department, appOwner) {
+  const settings = ensureSettingsSheet_(spreadsheet);
+  setSetting_(settings, 'Department Name', department);
+  setSetting_(settings, 'School Name', 'North Bennet Street School');
+  setSetting_(settings, 'Application Title', department + ' Internship Opportunities');
+  setSetting_(settings, 'Submission Page Intro', 'Provide details of an internship opportunity for ' + department + ' students.');
+  setSetting_(settings, 'Student Page Title', department + ' Internship Opportunities');
+  setSetting_(settings, 'Student Page Intro', 'Browse internship opportunities available to ' + department + ' students.');
+
+  const sheet = ensureInternshipsSheet_(spreadsheet);
+  ensureDataColumns_(sheet);
+  if (appOwner.toLowerCase() !== Session.getEffectiveUser().getEmail().toLowerCase()) {
+    spreadsheet.addEditor(appOwner);
+  }
+
+  const trackerId = Utilities.getUuid().replace(/-/g, '');
+  registerTracker_(trackerId, spreadsheet.getId());
+  return trackerId;
 }
 
 function initializeTracker() {
@@ -71,22 +115,7 @@ function initializeTracker() {
   const department = response.getResponseText().trim();
   if (!department) throw new Error('A department or program name is required.');
 
-  const settings = ensureSettingsSheet_(spreadsheet);
-  setSetting_(settings, 'Department Name', department);
-  setSetting_(settings, 'School Name', 'North Bennet Street School');
-  setSetting_(settings, 'Application Title', department + ' Internship Opportunities');
-  setSetting_(settings, 'Submission Page Intro', 'Provide details of an internship opportunity for ' + department + ' students.');
-  setSetting_(settings, 'Student Page Title', department + ' Internship Opportunities');
-  setSetting_(settings, 'Student Page Intro', 'Browse internship opportunities available to ' + department + ' students.');
-
-  const sheet = ensureInternshipsSheet_(spreadsheet);
-  ensureDataColumns_(sheet);
-
-  const trackerId = Utilities.getUuid().replace(/-/g, '');
-  if (appOwner.toLowerCase() !== Session.getEffectiveUser().getEmail().toLowerCase()) {
-    spreadsheet.addEditor(appOwner);
-  }
-  registerTracker_(trackerId, spreadsheet.getId());
+  const trackerId = initializeTrackerSpreadsheet_(spreadsheet, department, appOwner);
 
   ui.alert(
     'Tracker initialized',
@@ -391,8 +420,18 @@ function ensureInternshipsSheet_(spreadsheet) {
   let sheet = spreadsheet.getSheetByName(SHEET_NAME);
   if (!sheet) {
     const legacy = spreadsheet.getSheetByName('Internship Opportunities');
-    sheet = legacy || spreadsheet.insertSheet(SHEET_NAME);
-    if (legacy) legacy.setName(SHEET_NAME);
+    if (legacy) {
+      sheet = legacy;
+      legacy.setName(SHEET_NAME);
+    } else {
+      const firstSheet = spreadsheet.getSheets()[0];
+      if (firstSheet && firstSheet.getLastRow() === 0 && firstSheet.getLastColumn() === 0) {
+        sheet = firstSheet;
+        sheet.setName(SHEET_NAME);
+      } else {
+        sheet = spreadsheet.insertSheet(SHEET_NAME);
+      }
+    }
   }
   return sheet;
 }
