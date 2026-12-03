@@ -16,7 +16,7 @@ No Sheets add-on, Marketplace deployment, separate department spreadsheet, or se
 2. Open that spreadsheet and select Extensions → Apps Script. This creates the container-bound Apps Script project.
 3. In the Apps Script editor, replace `Code.gs` with the repository's `code.gs` contents. Add HTML files named exactly `form` and `students`, and paste in `form.html` and `students.html`.
 4. Replace the manifest in Project Settings with `appsscript.json` (enable "Show appsscript.json manifest file in editor" first).
-5. Save, return to the spreadsheet, reload it, and choose Internship Tracker → Initialize / repair database. Approve the requested spreadsheet, Drive, and email permissions.
+5. Save, return to the spreadsheet, reload it, and choose Internship Tracker → Initialize / repair database. Approve the requested spreadsheet and Drive permissions.
 6. The initializer creates the database tabs and seeds Piano Technology as the first department. Add other departments in the Departments tab.
 7. Deploy → New deployment → Web app:
    - Execute as: Me (the spreadsheet owner/deployment owner).
