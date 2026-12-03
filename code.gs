@@ -1,16 +1,15 @@
 const DB_PROPERTY = 'NBSS_CENTRAL_SPREADSHEET_ID';
 const WEB_APP_URL_PROPERTY = 'NBSS_WEB_APP_URL';
 const STUDENT_EMAIL_DOMAIN = '@nbss.edu';
+const STUDENT_OAUTH_CLIENT_ID_PROPERTY = 'NBSS_GOOGLE_OAUTH_CLIENT_ID';
 const SHEETS = {
-  Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID'],
+  Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID','Provider Form URL','Student Portal URL'],
   Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Link','Publish to Students'],
 };
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Internship Tracker')
     .addItem('Initialize / repair database', 'initializeCentralDatabase')
-    .addItem('Set deployed web app URL', 'setDeployedWebAppUrl')
-    .addItem('Show department portal URLs', 'showDepartmentPortalUrls')
     .addToUi();
 }
 
@@ -21,6 +20,7 @@ function initializeCentralDatabase() {
   ['Students','StudentDepartments','Applications','LoginCodes'].forEach(name => { const obsolete = ss.getSheetByName(name); if (obsolete) ss.deleteSheet(obsolete); });
   Object.keys(SHEETS).forEach(name => ensureSheet_(ss, name, SHEETS[name]));
   seedDepartment_(ss);
+  refreshDepartmentUrls_(ss);
   formatDatabase_(ss);
   SpreadsheetApp.getUi().alert('Central internship database is ready in "' + ss.getName() + '".');
   return ss.getUrl();
@@ -38,6 +38,7 @@ function doGet(e) {
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
       t.settingsJson = json_(settings);
+      t.oauthClientId = oauthClientId_();
       return t.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport','width=device-width, initial-scale=1');
     }
     const token = String(p.token || '');
@@ -56,39 +57,18 @@ function doGet(e) {
   }
 }
 
-function setDeployedWebAppUrl() {
-  const ui = SpreadsheetApp.getUi();
-  const current = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY) || '';
-  const result = ui.prompt('Set deployed web app URL', 'Paste the full deployed URL ending in /exec. Current value: ' + (current || 'not set'), ui.ButtonSet.OK_CANCEL);
-  if (result.getSelectedButton() !== ui.Button.OK) return;
-  const url = String(result.getResponseText() || '').trim();
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(url)) {
-    ui.alert('Invalid URL. Paste the deployed Apps Script web app URL ending in /exec.');
-    return;
-  }
-  PropertiesService.getScriptProperties().setProperty(WEB_APP_URL_PROPERTY, url);
-  ui.alert('Web app URL saved. Department portal links can now be generated.');
-}
-
 function webAppUrl_() {
-  // Prefer the URL explicitly saved by the spreadsheet owner. Apps Script may
-  // return a domain-specific /a/<domain>/ URL that does not open reliably.
-  const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
-  if (saved) return canonicalWebAppUrl_(saved);
-
-  // Fallback for deployments where the owner has not saved the URL yet.
   const deployed = ScriptApp.getService().getUrl();
   if (deployed) return canonicalWebAppUrl_(deployed);
-
-  throw new Error('The deployed web app URL is not set. Deploy the project as a web app, then choose Internship Tracker → Set deployed web app URL and paste the URL ending in /exec.');
+  const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
+  if (saved) return canonicalWebAppUrl_(saved);
+  throw new Error('The web app URL is unavailable. Deploy this project as a web app first.');
 }
 
 function canonicalWebAppUrl_(value) {
   const url = String(value || '').trim();
-  // Accept both the standard Apps Script URL and Google's domain-specific
-  // variant, but always emit the standard URL form.
   const match = url.match(/^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/exec\/?(?:[?#].*)?$/);
-  if (!match) throw new Error('The saved web app URL is invalid. Use the deployed URL ending in /exec.');
+  if (!match) throw new Error('The web app URL is invalid. Deploy the project as a web app.');
   return 'https://script.google.com/macros/s/' + match[1] + '/exec';
 }
 
@@ -100,17 +80,39 @@ function portalUrl_(departmentId, params) {
   return webAppUrl_() + '?' + query.join('&');
 }
 
-function showDepartmentPortalUrls() {
-  const ui = SpreadsheetApp.getUi();
-  let base;
-  try { base = webAppUrl_(); } catch (err) { ui.alert(err.message); return; }
-  const rows = getRows_('Departments');
-  const links = rows.filter(r => truth_(r.Active)).map(r => {
-    const id = normalizeId_(r['Department ID']);
-    return r['Department Name'] + '\nSubmission: ' + portalUrl_(id, {}) +
-      '\nStudent portal: ' + portalUrl_(id, {view:'students'});
-  });
-  SpreadsheetApp.getUi().alert('Department portal URLs', links.join('\n\n') || 'No active departments.', SpreadsheetApp.getUi().ButtonSet.OK);
+function refreshDepartmentUrls_(ss) {
+  const sh = ss.getSheetByName('Departments');
+  if (!sh || sh.getLastRow() < 2) return;
+  const headers = headers_(sh);
+  const idCol = headers.indexOf('Department ID') + 1;
+  const providerCol = headers.indexOf('Provider Form URL') + 1;
+  const studentCol = headers.indexOf('Student Portal URL') + 1;
+  const base = webAppUrl_();
+  for (let row = 2; row <= sh.getLastRow(); row++) {
+    const id = normalizeId_(sh.getRange(row, idCol).getValue());
+    if (!id) continue;
+    sh.getRange(row, providerCol).setFormula('=HYPERLINK("' + base + '?department="&ENCODEURL(A' + row + '),"Open provider form")');
+    sh.getRange(row, studentCol).setFormula('=HYPERLINK("' + base + '?department="&ENCODEURL(A' + row + ')&"&view=students","Open student page")');
+  }
+}
+
+function oauthClientId_() {
+  return PropertiesService.getScriptProperties().getProperty(STUDENT_OAUTH_CLIENT_ID_PROPERTY) || '';
+}
+
+function verifyStudentIdToken_(idToken) {
+  const clientId = oauthClientId_();
+  if (!clientId) throw new Error('Student Google sign-in is not configured. Contact the internship tracker administrator.');
+  if (!idToken || typeof idToken !== 'string') throw new Error('Sign in with your NBSS Google account to continue.');
+  const response = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), {muteHttpExceptions:true});
+  if (response.getResponseCode() !== 200) throw new Error('Google sign-in could not be verified. Please sign in again.');
+  const identity = JSON.parse(response.getContentText());
+  const verified = identity.email_verified === true || String(identity.email_verified).toLowerCase() === 'true';
+  const email = normalizeEmail_(identity.email || '');
+  if (identity.aud !== clientId || identity.hd !== 'nbss.edu' || !verified || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    throw new Error('Use a verified NBSS Google Workspace account to view internship opportunities.');
+  }
+  return {email:email};
 }
 
 function saveInternshipOpportunity(departmentId, data) {
@@ -174,13 +176,11 @@ function saveInternshipOpportunity(departmentId, data) {
   return {success:true,message:data.edit_token ? 'Your changes have been saved.' : 'Your submission has been recorded.'};
 }
 
-function getStudentOpportunities(departmentId, email) {
+function getStudentOpportunities(departmentId, idToken) {
+  const identity = verifyStudentIdToken_(idToken);
+  const email = identity.email;
   const dept = requireDepartment_(departmentId);
   if (!truth_(dept['Public Listings Enabled'])) throw new Error('Student access is not enabled.');
-  email = normalizeEmail_(email);
-  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
-    throw new Error('Enter an email address ending in ' + STUDENT_EMAIL_DOMAIN + '.');
-  }
   const showDocuments = truth_(dept['Show Supporting Documents to Students']);
   const opportunities = getRows_('Internships')
     .filter(r => normalizeId_(r['Department ID']) === normalizeId_(departmentId) && truth_(r['Publish to Students']))
@@ -207,7 +207,7 @@ function getStudentOpportunities(departmentId, email) {
       contactEmail: String(r['Provider Contact Email'] || ''),
       documents: showDocuments ? String(r['Supporting Documents'] || '') : ''
     }));
-  return {opportunities: opportunities};
+  return {email: email, opportunities: opportunities};
 }
 
 function getOpportunityByToken_(departmentId, token) {
@@ -308,10 +308,21 @@ function headers_(sh) {
 }
 function seedDepartment_(ss) {
   const sh = ss.getSheetByName('Departments');
-  if (sh.getLastRow() > 1) return;
-  sh.appendRow(['piano-technology', 'Piano Technology', true, 'Piano Technology Internship Opportunity',
+  if (sh.getLastRow() > 1) {
+    const headers = headers_(sh);
+    const titleCol = headers.indexOf('Application Title') + 1;
+    const rows = sh.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const current = String(rows[i][titleCol - 1] || '').trim();
+      if (!current || current === 'Piano Technology Internship Opportunity' || /^update internship/i.test(current)) {
+        sh.getRange(i + 1, titleCol).setValue('Submit an Internship Opportunity');
+      }
+    }
+    return;
+  }
+  sh.appendRow(['piano-technology', 'Piano Technology', true, 'Submit an Internship Opportunity',
     'Submit an internship opportunity for Piano Technology students.', 'Piano Technology Internship Opportunities',
-    'Enter your NBSS email address to browse published opportunities.', '', true, false, '']);
+    'Sign in with your NBSS Google account to browse opportunities.', '', true, false, '', '', '']);
 }
 function formatDatabase_(ss) {
   Object.keys(SHEETS).forEach(n => {
