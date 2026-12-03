@@ -543,7 +543,13 @@ function getSupportingDocumentsFolder_(spreadsheetId) {
   const executingEmail = Session.getEffectiveUser().getEmail().toLowerCase();
   const uniqueEmails = [...new Set(editorEmails)]
     .filter(email => email.toLowerCase() !== executingEmail);
-  if (uniqueEmails.length) folder.addEditors(uniqueEmails);
+  if (uniqueEmails.length) {
+    try {
+      folder.addEditors(uniqueEmails);
+    } catch (error) {
+      Logger.log('Unable to synchronize all spreadsheet collaborators to the document folder: ' + error.message);
+    }
+  }
   return folder;
 }
 
