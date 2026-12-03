@@ -52,6 +52,9 @@ function initializeTracker() {
   const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
   if (!spreadsheet) throw new Error('Open the spreadsheet you want to use as an internship tracker.');
 
+  const appOwner = PropertiesService.getScriptProperties().getProperty('CENTRAL_APP_OWNER_EMAIL');
+  if (!appOwner) throw new Error('The add-on has not been configured. The application owner must set CENTRAL_APP_OWNER_EMAIL in the Apps Script project properties before trackers can be initialized.');
+
   const ui = SpreadsheetApp.getUi();
   const existingId = getTrackerIdForSpreadsheet_(spreadsheet.getId());
   if (existingId) {
@@ -80,12 +83,10 @@ function initializeTracker() {
   ensureDataColumns_(sheet);
 
   const trackerId = Utilities.getUuid().replace(/-/g, '');
-  registerTracker_(trackerId, spreadsheet.getId());
-
-  const appOwner = PropertiesService.getScriptProperties().getProperty('CENTRAL_APP_OWNER_EMAIL');
-  if (appOwner && appOwner.toLowerCase() !== Session.getEffectiveUser().getEmail().toLowerCase()) {
+  if (appOwner.toLowerCase() !== Session.getEffectiveUser().getEmail().toLowerCase()) {
     spreadsheet.addEditor(appOwner);
   }
+  registerTracker_(trackerId, spreadsheet.getId());
 
   ui.alert(
     'Tracker initialized',
