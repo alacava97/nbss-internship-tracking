@@ -9,17 +9,5 @@
     "https://www.googleapis.com/auth/script.container.ui",
     "https://www.googleapis.com/auth/script.scriptapp",
     "https://www.googleapis.com/auth/userinfo.email"
-  ],
-  "addOns": {
-    "common": {
-      "name": "NBSS Internship Tracker",
-      "logoUrl": "https://www.gstatic.com/images/branding/product/1x/apps_script_48dp.png",
-      "useLocaleFromApp": true
-    },
-    "sheets": {
-      "homepageTrigger": {
-        "runFunction": "onHomepage"
-      }
-    }
-  }
+  ]
 }
