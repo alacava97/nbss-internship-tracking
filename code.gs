@@ -185,7 +185,7 @@ function getStudentOpportunities(departmentId, email) {
   const opportunities = getRows_('Internships')
     .filter(r => normalizeId_(r['Department ID']) === normalizeId_(departmentId) && truth_(r['Publish to Students']))
     .map(r => ({
-      id: String(r['Opportunity ID']),
+      id: String(r['Opportunity ID'] || ''),
       provider: String(r['Opportunity Provider'] || ''),
       location: String(r['Location'] || ''),
       startDate: formatDate_(r['Start Date']),
@@ -195,32 +195,11 @@ function getStudentOpportunities(departmentId, email) {
       housing: truth_(r['Housing Provided']),
       meals: truth_(r['Meals Provided']),
       car: String(r['Car Requirement'] || ''),
-      compensation: truth_(r['Unpaid Internship']) ? 'Unpaid' : (r['Compensation Amount (USD)'] ? '
-
-function getOpportunityByToken_(departmentId, token) {
-  const row=getRows_('Internships').find(r=>String(r['Edit Token'])===token && normalizeId_(r['Department ID'])===departmentId);
-  if(!row)return null;
-  return {edit_token:token,provider:row['Opportunity Provider'],location:row.Location,start_date:formatDate_(row['Start Date']),duration:row.Duration,duration_unit:row['Duration Unit'],intern_count:row['Number of Interns'],housing_provided:truth_(row['Housing Provided']),meals_provided:truth_(row['Meals Provided']),car_requirement:row['Car Requirement'],compensation_frequency:row['Compensation Frequency'],compensation_amount:row['Compensation Amount (USD)'],unpaid:truth_(row['Unpaid Internship']),overtime_available:truth_(row['Overtime Available']),application_deadline:formatDate_(row['Application Deadline']),contact_name:row['Provider Contact Name'],contact_email:row['Provider Contact Email'],description:row['Internship Description'],supporting_documents:row['Supporting Documents']};
-}
-function getDepartment_(id){return getRows_('Departments').find(r=>normalizeId_(r['Department ID'])===normalizeId_(id))||null;}
-function requireDepartment_(id){const d=getDepartment_(id);if(!d||!truth_(d.Active))throw new Error('This department portal is unavailable.');return d;}
-function departmentSettings_(d){const n=String(d['Department Name']||'Department');return {'School Name':'North Bennet Street School','Department Name':n,'Application Title':d['Application Title']||n+' Internship Opportunities','Submission Page Intro':d['Submission Page Intro']||'Submit an internship opportunity for this department.','Student Page Title':d['Student Page Title']||n+' Internship Opportunities','Student Page Intro':d['Student Page Intro']||'Sign in with your email to browse opportunities and manage your applications.','Contact Email':d['Contact Email']||''};}
-function departmentFolder_(d){let id=String(d['Supporting Documents Folder ID']||'');if(id)return DriveApp.getFolderById(id);const folder=DriveApp.createFolder('NBSS Internship Documents - '+d['Department Name']);const sh=db_().getSheetByName('Departments');const rows=sh.getDataRange().getValues();const ix=rows[0].indexOf('Department ID'),fx=rows[0].indexOf('Supporting Documents Folder ID');for(let i=1;i<rows.length;i++)if(normalizeId_(rows[i][ix])===normalizeId_(d['Department ID'])){sh.getRange(i+1,fx+1).setValue(folder.getId());break;}return folder;}
-function db_(){const id=PropertiesService.getScriptProperties().getProperty(DB_PROPERTY);if(!id)throw new Error('The database is not initialized. Open the bound spreadsheet and run initializeCentralDatabase.');return SpreadsheetApp.openById(id);}
-function getRows_(name){const sh=db_().getSheetByName(name);if(!sh)throw new Error('Missing database tab: '+name);const values=sh.getDataRange().getValues();if(values.length<2)return [];const h=values[0];return values.slice(1).filter(r=>r.some(v=>v!==''&&v!==null)).map(r=>Object.fromEntries(h.map((x,i)=>[x,r[i]])));}
-function ensureSheet_(ss,name,headers){let sh=ss.getSheetByName(name);if(!sh)sh=ss.insertSheet(name);const existing=sh.getLastColumn()?sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0]:[];headers.forEach(h=>{if(!existing.includes(h)){sh.getRange(1,sh.getLastColumn()+1).setValue(h);existing.push(h);}});if(sh.getLastRow()===0)sh.getRange(1,1,1,headers.length).setValues([headers]);sh.setFrozenRows(1);return sh;}
-function headers_(sh){return sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];}
-function seedDepartment_(ss){const sh=ss.getSheetByName('Departments');if(sh.getLastRow()>1)return;sh.appendRow(['piano-technology','Piano Technology',true,'Piano Technology Internship Opportunity','Submit an internship opportunity for Piano Technology students.','Piano Technology Internship Opportunities','Sign in with your email to browse opportunities and manage applications.','',true,false,'']);}
-function formatDatabase_(ss){Object.keys(SHEETS).forEach(n=>{const sh=ss.getSheetByName(n);sh.setFrozenRows(1);sh.getRange(1,1,1,sh.getLastColumn()).setFontWeight('bold').setWrap(true);sh.autoResizeColumns(1,Math.min(sh.getLastColumn(),12));});}
-function normalizeId_(v){return String(v||'').trim().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'');}
-function normalizeEmail_(v){return String(v||'').trim().toLowerCase();}
-function validEmail_(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);}
-function truth_(v){return v===true||String(v).toLowerCase()==='true'||String(v).toLowerCase()==='yes'||String(v)==='1';}
-function safeCell_(v){const s=String(v==null?'':v).trim();return /^[=+@-]/.test(s)?"'"+s:s;}
-function json_(v){return JSON.stringify(v).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');}
-function formatDate_(v){if(!v)return '';const d=v instanceof Date?v:new Date(v);return isNaN(d.getTime())?'':Utilities.formatDate(d,Session.getScriptTimeZone(),'yyyy-MM-dd');}
-function escapeHtml_(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
- + Number(r['Compensation Amount (USD)']).toLocaleString() + ' ' + String(r['Compensation Frequency'] || '') : 'Not specified'),
+      compensation: truth_(r['Unpaid Internship'])
+        ? 'Unpaid'
+        : (r['Compensation Amount (USD)']
+          ? Number(r['Compensation Amount (USD)']).toLocaleString() + ' ' + String(r['Compensation Frequency'] || '')
+          : 'Not specified'),
       overtime: truth_(r['Overtime Available']),
       deadline: formatDate_(r['Application Deadline']),
       description: String(r['Internship Description'] || ''),
@@ -232,27 +211,140 @@ function escapeHtml_(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;'
 }
 
 function getOpportunityByToken_(departmentId, token) {
-  const row=getRows_('Internships').find(r=>String(r['Edit Token'])===token && normalizeId_(r['Department ID'])===departmentId);
-  if(!row)return null;
-  return {edit_token:token,provider:row['Opportunity Provider'],location:row.Location,start_date:formatDate_(row['Start Date']),duration:row.Duration,duration_unit:row['Duration Unit'],intern_count:row['Number of Interns'],housing_provided:truth_(row['Housing Provided']),meals_provided:truth_(row['Meals Provided']),car_requirement:row['Car Requirement'],compensation_frequency:row['Compensation Frequency'],compensation_amount:row['Compensation Amount (USD)'],unpaid:truth_(row['Unpaid Internship']),overtime_available:truth_(row['Overtime Available']),application_deadline:formatDate_(row['Application Deadline']),contact_name:row['Provider Contact Name'],contact_email:row['Provider Contact Email'],description:row['Internship Description'],supporting_documents:row['Supporting Documents']};
+  const row = getRows_('Internships').find(r =>
+    String(r['Edit Token']) === token &&
+    normalizeId_(r['Department ID']) === normalizeId_(departmentId)
+  );
+  if (!row) return null;
+  return {
+    edit_token: token,
+    provider: row['Opportunity Provider'],
+    location: row.Location,
+    start_date: formatDate_(row['Start Date']),
+    duration: row.Duration,
+    duration_unit: row['Duration Unit'],
+    intern_count: row['Number of Interns'],
+    housing_provided: truth_(row['Housing Provided']),
+    meals_provided: truth_(row['Meals Provided']),
+    car_requirement: row['Car Requirement'],
+    compensation_frequency: row['Compensation Frequency'],
+    compensation_amount: row['Compensation Amount (USD)'],
+    unpaid: truth_(row['Unpaid Internship']),
+    overtime_available: truth_(row['Overtime Available']),
+    application_deadline: formatDate_(row['Application Deadline']),
+    contact_name: row['Provider Contact Name'],
+    contact_email: row['Provider Contact Email'],
+    description: row['Internship Description'],
+    supporting_documents: row['Supporting Documents']
+  };
 }
-function getDepartment_(id){return getRows_('Departments').find(r=>normalizeId_(r['Department ID'])===normalizeId_(id))||null;}
-function requireDepartment_(id){const d=getDepartment_(id);if(!d||!truth_(d.Active))throw new Error('This department portal is unavailable.');return d;}
-function departmentSettings_(d){const n=String(d['Department Name']||'Department');return {'School Name':'North Bennet Street School','Department Name':n,'Application Title':d['Application Title']||n+' Internship Opportunities','Submission Page Intro':d['Submission Page Intro']||'Submit an internship opportunity for this department.','Student Page Title':d['Student Page Title']||n+' Internship Opportunities','Student Page Intro':d['Student Page Intro']||'Sign in with your email to browse opportunities and manage your applications.','Contact Email':d['Contact Email']||''};}
-function departmentFolder_(d){let id=String(d['Supporting Documents Folder ID']||'');if(id)return DriveApp.getFolderById(id);const folder=DriveApp.createFolder('NBSS Internship Documents - '+d['Department Name']);const sh=db_().getSheetByName('Departments');const rows=sh.getDataRange().getValues();const ix=rows[0].indexOf('Department ID'),fx=rows[0].indexOf('Supporting Documents Folder ID');for(let i=1;i<rows.length;i++)if(normalizeId_(rows[i][ix])===normalizeId_(d['Department ID'])){sh.getRange(i+1,fx+1).setValue(folder.getId());break;}return folder;}
-function studentSession_(token){const raw=CacheService.getScriptCache().get('student_session_'+String(token||''));if(!raw)throw new Error('Your session has expired. Request a new sign-in code.');return JSON.parse(raw);}
-function db_(){const id=PropertiesService.getScriptProperties().getProperty(DB_PROPERTY);if(!id)throw new Error('The database is not initialized. Open the bound spreadsheet and run initializeCentralDatabase.');return SpreadsheetApp.openById(id);}
-function getRows_(name){const sh=db_().getSheetByName(name);if(!sh)throw new Error('Missing database tab: '+name);const values=sh.getDataRange().getValues();if(values.length<2)return [];const h=values[0];return values.slice(1).filter(r=>r.some(v=>v!==''&&v!==null)).map(r=>Object.fromEntries(h.map((x,i)=>[x,r[i]])));}
-function ensureSheet_(ss,name,headers){let sh=ss.getSheetByName(name);if(!sh)sh=ss.insertSheet(name);const existing=sh.getLastColumn()?sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0]:[];headers.forEach(h=>{if(!existing.includes(h)){sh.getRange(1,sh.getLastColumn()+1).setValue(h);existing.push(h);}});if(sh.getLastRow()===0)sh.getRange(1,1,1,headers.length).setValues([headers]);sh.setFrozenRows(1);return sh;}
-function headers_(sh){return sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];}
-function seedDepartment_(ss){const sh=ss.getSheetByName('Departments');if(sh.getLastRow()>1)return;sh.appendRow(['piano-technology','Piano Technology',true,'Piano Technology Internship Opportunity','Submit an internship opportunity for Piano Technology students.','Piano Technology Internship Opportunities','Sign in with your email to browse opportunities and manage applications.','',true,false,'']);}
-function formatDatabase_(ss){Object.keys(SHEETS).forEach(n=>{const sh=ss.getSheetByName(n);sh.setFrozenRows(1);sh.getRange(1,1,1,sh.getLastColumn()).setFontWeight('bold').setWrap(true);sh.autoResizeColumns(1,Math.min(sh.getLastColumn(),12));});}
-function normalizeId_(v){return String(v||'').trim().toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'');}
-function normalizeEmail_(v){return String(v||'').trim().toLowerCase();}
-function validEmail_(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);}
-function truth_(v){return v===true||String(v).toLowerCase()==='true'||String(v).toLowerCase()==='yes'||String(v)==='1';}
-function safeCell_(v){const s=String(v==null?'':v).trim();return /^[=+@-]/.test(s)?"'"+s:s;}
-function digest_(s){return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s));}
-function json_(v){return JSON.stringify(v).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026');}
-function formatDate_(v){if(!v)return '';const d=v instanceof Date?v:new Date(v);return isNaN(d.getTime())?'':Utilities.formatDate(d,Session.getScriptTimeZone(),'yyyy-MM-dd');}
-function escapeHtml_(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function getDepartment_(id) {
+  return getRows_('Departments').find(r => normalizeId_(r['Department ID']) === normalizeId_(id)) || null;
+}
+function requireDepartment_(id) {
+  const d = getDepartment_(id);
+  if (!d || !truth_(d.Active)) throw new Error('This department portal is unavailable.');
+  return d;
+}
+function departmentSettings_(d) {
+  const n = String(d['Department Name'] || 'Department');
+  return {
+    'School Name': 'North Bennet Street School',
+    'Department Name': n,
+    'Application Title': d['Application Title'] || n + ' Internship Opportunities',
+    'Submission Page Intro': d['Submission Page Intro'] || 'Submit an internship opportunity for this department.',
+    'Student Page Title': d['Student Page Title'] || n + ' Internship Opportunities',
+    'Student Page Intro': d['Student Page Intro'] || 'Enter your NBSS email address to browse published opportunities.',
+    'Contact Email': d['Contact Email'] || ''
+  };
+}
+function departmentFolder_(d) {
+  let id = String(d['Supporting Documents Folder ID'] || '');
+  if (id) return DriveApp.getFolderById(id);
+  const folder = DriveApp.createFolder('NBSS Internship Documents - ' + d['Department Name']);
+  const sh = db_().getSheetByName('Departments');
+  const rows = sh.getDataRange().getValues();
+  const ix = rows[0].indexOf('Department ID');
+  const fx = rows[0].indexOf('Supporting Documents Folder ID');
+  for (let i = 1; i < rows.length; i++) {
+    if (normalizeId_(rows[i][ix]) === normalizeId_(d['Department ID'])) {
+      sh.getRange(i + 1, fx + 1).setValue(folder.getId());
+      break;
+    }
+  }
+  return folder;
+}
+function db_() {
+  const id = PropertiesService.getScriptProperties().getProperty(DB_PROPERTY);
+  if (!id) throw new Error('The database is not initialized. Open the bound spreadsheet and run initializeCentralDatabase.');
+  return SpreadsheetApp.openById(id);
+}
+function getRows_(name) {
+  const sh = db_().getSheetByName(name);
+  if (!sh) throw new Error('Missing database tab: ' + name);
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const h = values[0];
+  return values.slice(1).filter(r => r.some(v => v !== '' && v !== null))
+    .map(r => Object.fromEntries(h.map((x, i) => [x, r[i]])));
+}
+function ensureSheet_(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  const existing = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];
+  headers.forEach(h => {
+    if (!existing.includes(h)) {
+      sh.getRange(1, sh.getLastColumn() + 1).setValue(h);
+      existing.push(h);
+    }
+  });
+  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sh.setFrozenRows(1);
+  return sh;
+}
+function headers_(sh) {
+  return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+}
+function seedDepartment_(ss) {
+  const sh = ss.getSheetByName('Departments');
+  if (sh.getLastRow() > 1) return;
+  sh.appendRow(['piano-technology', 'Piano Technology', true, 'Piano Technology Internship Opportunity',
+    'Submit an internship opportunity for Piano Technology students.', 'Piano Technology Internship Opportunities',
+    'Enter your NBSS email address to browse published opportunities.', '', true, false, '']);
+}
+function formatDatabase_(ss) {
+  Object.keys(SHEETS).forEach(n => {
+    const sh = ss.getSheetByName(n);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, sh.getLastColumn()).setFontWeight('bold').setWrap(true);
+    sh.autoResizeColumns(1, Math.min(sh.getLastColumn(), 12));
+  });
+}
+function normalizeId_(v) {
+  return String(v || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+function normalizeEmail_(v) {
+  return String(v || '').trim().toLowerCase();
+}
+function validEmail_(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+}
+function truth_(v) {
+  return v === true || String(v).toLowerCase() === 'true' || String(v).toLowerCase() === 'yes' || String(v) === '1';
+}
+function safeCell_(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^[=+@-]/.test(s) ? "'" + s : s;
+}
+function json_(v) {
+  return JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}
+function formatDate_(v) {
+  if (!v) return '';
+  const d = v instanceof Date ? v : new Date(v);
+  return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+function escapeHtml_(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
