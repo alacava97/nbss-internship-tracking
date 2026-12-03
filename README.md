@@ -18,10 +18,11 @@ No Sheets add-on, Marketplace deployment, separate department spreadsheet, or se
 4. Replace the manifest in Project Settings with `appsscript.json` (enable "Show appsscript.json manifest file in editor" first).
 5. Save, return to the spreadsheet, reload it, and choose Internship Tracker → Initialize / repair database. Approve the requested spreadsheet, Drive, and external-request permissions.
 6. The initializer creates the database tabs and seeds Piano Technology as the first department. Add other departments in the Departments tab.
-7. In Apps Script → Project Settings → Script Properties, add `NBSS_GOOGLE_OAUTH_CLIENT_ID` with the OAuth 2.0 Web application client ID from the Google Cloud project connected to this Apps Script project. Add the Apps Script web app origin to the OAuth client's authorized JavaScript origins if required.\n8. Deploy → New deployment → Web app:
+7. In Apps Script → Project Settings → Script Properties, add `NBSS_GOOGLE_OAUTH_CLIENT_ID` with the OAuth 2.0 Web application client ID from the Google Cloud project connected to this Apps Script project. Add the Apps Script web app origin to the OAuth client's authorized JavaScript origins if required.
+8. Deploy → New deployment → Web app:
    - Execute as: Me (the spreadsheet owner/deployment owner).
    - Who has access: Anyone. The student page requires Google OAuth sign-in and verifies the ID token with Google, including the token audience, verified email, and `nbss.edu` hosted domain. Students must use their NBSS Google Workspace account. Provider forms are public.
-9. Department provider and student portal links appear in the corresponding columns on each Departments row. Run Initialize / repair database after changing the deployment to refresh those links.
+9. Return to the spreadsheet and run Initialize / repair database once after deployment to populate the department URL columns. Run it again after creating a different deployment URL to refresh them.
 
 ## Department configuration
 
