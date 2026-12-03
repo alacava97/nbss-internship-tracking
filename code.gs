@@ -306,7 +306,7 @@ function saveInternshipOpportunity(trackerId, data) {
   if (!token) token = Utilities.getUuid();
   const publishValue = rowNumber
     ? sheet.getRange(rowNumber, headerMap['Publish to Students']).getValue() !== false
-    : true;
+    : false;
   const values = {
     'Opportunity Provider': textValue(data.provider),
     'Location': textValue(data.location),
@@ -453,11 +453,12 @@ function ensureDataColumns_(sheet) {
     let changed = false;
     values.forEach(row => {
       if (row[0] === '') {
-        row[0] = true;
+        row[0] = false;
         changed = true;
       }
     });
     if (changed) range.setValues(values);
+    range.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
   }
   return headers;
 }
