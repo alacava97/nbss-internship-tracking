@@ -348,7 +348,7 @@
       </form>
       <script>
         const initialData = <?!= initialDataJson ?>;
-        const isEditing = <?= isEditing ?>;
+        const isEditing = Boolean(initialData && initialData.edit_token);
         const trackerId = <?= JSON.stringify(trackerId) ?>;
         const existingDocuments = initialData.supporting_documents || '';
         const form = document.querySelector('form');
