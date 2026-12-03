@@ -80,7 +80,7 @@ function setupCentralDatabase() {
   return initializeCentralDatabase();
 }
 
-function showDepartmentPortalUrls() {
+function logDepartmentPortalUrls() {
   const base = getPublicWebAppUrl_();
   const sheet = getCentralSpreadsheet_().getSheetByName(DEPARTMENTS_SHEET);
   const rows = sheet.getDataRange().getValues();
@@ -111,7 +111,7 @@ function saveInternshipOpportunity(departmentId, data) {
   let rowNumber = 0;
   if (data.edit_token) {
     for (let i = 1; i < rows.length; i++) {
-      if (String(rows[i][index['Edit Token']]) === token && String(rows[i][index['Department ID']]) === department.DepartmentId) { rowNumber = i + 1; break; }
+      if (String(rows[i][index['Edit Token']]) === token && String(rows[i][index['Department ID']]) === department['Department ID']) { rowNumber = i + 1; break; }
     }
     if (!rowNumber) throw new Error('This edit link is invalid or no longer available.');
   }
@@ -126,7 +126,7 @@ function saveInternshipOpportunity(departmentId, data) {
     uploads.forEach(file => {
       if (!file || !file.name || !file.data) throw new Error('A supporting document could not be read.');
       const blob = Utilities.newBlob(Utilities.base64Decode(file.data), file.mimeType || 'application/octet-stream', file.name);
-      documents.push(folder.createFile(blob).getName() + ': ' + folder.createFile(blob).getUrl());
+      documents.push((() => { const savedFile = folder.createFile(blob); return savedFile.getName() + ': ' + savedFile.getUrl(); })());
     });
   }
 
