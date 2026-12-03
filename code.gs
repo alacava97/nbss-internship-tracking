@@ -87,7 +87,8 @@ function refreshDepartmentUrls_(ss) {
   const idCol = headers.indexOf('Department ID') + 1;
   const providerCol = headers.indexOf('Provider Form URL') + 1;
   const studentCol = headers.indexOf('Student Portal URL') + 1;
-  const base = webAppUrl_();
+  let base;
+  try { base = webAppUrl_(); } catch (err) { return; }
   for (let row = 2; row <= sh.getLastRow(); row++) {
     const id = normalizeId_(sh.getRange(row, idCol).getValue());
     if (!id) continue;
