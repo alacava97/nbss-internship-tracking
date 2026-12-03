@@ -39,7 +39,6 @@ function doGet(e) {
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
       t.settingsJson = json_(settings);
-      t.appUrl = ScriptApp.getService().getUrl();
       return t.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport','width=device-width, initial-scale=1');
     }
     const token = String(p.token || '');
@@ -81,7 +80,9 @@ function webAppUrl_() {
 }
 
 function showDepartmentPortalUrls() {
-  const base = webAppUrl_();
+  const ui = SpreadsheetApp.getUi();
+  let base;
+  try { base = webAppUrl_(); } catch (err) { ui.alert(err.message); return; }
   const rows = getRows_('Departments');
   const links = rows.filter(r => truth_(r.Active)).map(r => {
     const id = normalizeId_(r['Department ID']);
