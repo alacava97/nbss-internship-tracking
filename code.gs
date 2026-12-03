@@ -20,8 +20,8 @@ const DEFAULT_SETTINGS = [
   ['Student Page Title', 'Piano Technology Internship Opportunities'],
   ['Student Page Intro', 'Browse internship opportunities available to students.'],
   ['Contact Email', ''],
-  ['Public Listings Enabled', 'TRUE'],
-  ['Show Supporting Documents to Students', 'FALSE'],
+  ['Public Listings Enabled', true],
+  ['Show Supporting Documents to Students', false],
   ['Supporting Documents Folder ID', '']
 ];
 
@@ -476,6 +476,19 @@ function ensureSettingsSheet_(spreadsheet) {
       if (!(key in existing)) sheet.appendRow([key, value]);
     });
   }
+
+  const checkboxKeys = ['Public Listings Enabled', 'Show Supporting Documents to Students'];
+  const settingRows = sheet.getDataRange().getValues();
+  settingRows.forEach((row, index) => {
+    const key = String(row[0] || '').trim();
+    if (checkboxKeys.includes(key)) {
+      const cell = sheet.getRange(index + 1, 2);
+      if (typeof row[1] !== 'boolean') {
+        cell.setValue(String(row[1]).toUpperCase() === 'TRUE');
+      }
+      cell.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+    }
+  });
   return sheet;
 }
 
@@ -490,7 +503,7 @@ function getSettingsFromSheet_(sheet) {
   const settings = {};
   values.slice(1).forEach(row => {
     const key = String(row[0] || '').trim();
-    if (key) settings[key] = row[1] == null ? '' : String(row[1]);
+    if (key) settings[key] = row[1] == null ? '' : row[1];
   });
   return settings;
 }
