@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Internship Opportunities</title>
+  <style>
+    :root{color-scheme:light;--ink:#263238;--muted:#5c6b70;--brand:#176b70;--brand-dark:#105257;--paper:#fff;--page:#f4f3ef;--line:#d8dfdc}
+    *{box-sizing:border-box}
+    body{margin:0;padding:36px 18px;background:var(--page);color:var(--ink);font:16px/1.5 Karla,"Helvetica Neue",Arial,sans-serif}
+    .container{width:min(100%,1000px);margin:auto}
+    header{padding:30px 34px;background:var(--paper);border-top:5px solid var(--brand);border-radius:4px;box-shadow:0 8px 28px rgb(35 51 48 / 8%)}
+    .eyebrow{margin:0 0 6px;color:var(--brand);font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    h1,h2{font-family:Georgia,"Times New Roman",serif;color:var(--brand-dark)}
+    h1{margin:0 0 8px;font-size:clamp(1.8rem,4vw,2.4rem)}
+    .intro{margin:0;color:var(--muted)}
+    .toolbar{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin:22px 0}
+    input,select{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:3px;background:#fff;color:var(--ink);font:inherit}
+    input:focus,select:focus{outline:3px solid rgb(226 185 95 / 45%);border-color:var(--brand)}
+    #result-count{margin:0 0 12px;color:var(--muted);font-size:.9rem}
+    .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .card{padding:22px 24px;background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:0 3px 12px rgb(35 51 48 / 4%)}
+    .card h2{margin:0 0 4px;font-size:1.35rem}
+    .location{margin:0 0 14px;color:var(--muted);font-weight:600}
+    .details{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px}
+    .detail{padding:4px 9px;border-radius:3px;background:#edf3f1;color:#315b58;font-size:.83rem}
+    .description{white-space:pre-wrap;overflow-wrap:anywhere}
+    .meta{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:.9rem}
+    .meta p{margin:5px 0}
+    a{color:var(--brand-dark)}
+    .documents{margin:10px 0 0;padding-left:20px;font-size:.9rem}
+    .empty{padding:34px;background:#fff;border:1px solid var(--line);text-align:center;color:var(--muted)}
+    .footer{margin:22px 0;text-align:center;color:var(--muted);font-size:.9rem}
+    @media(max-width:700px){body{padding:18px 12px}.toolbar,.cards{grid-template-columns:1fr}header{padding:25px 22px}.card{padding:20px}}
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <p class="eyebrow"><?= settings['School Name'] ?> · <?= settings['Department Name'] ?></p>
+      <h1><?= settings['Student Page Title'] || settings['Application Title'] || 'Internship Opportunities' ?></h1>
+      <p class="intro"><?= settings['Student Page Intro'] || 'Browse internship opportunities available to students.' ?></p>
+    </header>
+    <section class="toolbar" aria-label="Filter internships">
+      <input id="search" type="search" placeholder="Search internships, providers, or descriptions" aria-label="Search internships">
+      <input id="location" type="search" placeholder="Filter by location" aria-label="Filter by location">
+      <select id="compensation" aria-label="Filter by compensation">
+        <option value="">All compensation</option>
+        <option value="paid">Paid</option>
+        <option value="unpaid">Unpaid</option>
+      </select>
+    </section>
+    <p id="result-count" aria-live="polite"></p>
+    <section id="cards" class="cards"></section>
+    <p class="footer">Have an internship opportunity to share? <a id="submission-link" href="#">Submit an opportunity</a></p>
+  </main>
+  <script>
+    const settings = <?!= settingsJson ?>;
+    const internships = <?!= internshipsJson ?>;
+    const trackerId = <?= JSON.stringify(trackerId) ?>;
+    const cards = document.getElementById('cards');
+    const searchInput = document.getElementById('search');
+    const locationInput = document.getElementById('location');
+    const compensationInput = document.getElementById('compensation');
+    document.getElementById('submission-link').href = '?tracker=' + encodeURIComponent(trackerId);
+    const escapeText = value => String(value == null ? '' : value);
+    const formatDate = value => {
+      if (!value) return 'Not specified';
+      const parts = value.split('-').map(Number);
+      return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
+    };
+    const formatCar = value => ({not_required:'Not required',recommended:'Recommended',required:'Required'}[value] || value || 'Not specified');
+    const formatCompensation = item => item.unpaid ? 'Unpaid' :
+      (item.compensation_amount ? '$' + Number(item.compensation_amount).toLocaleString() + ' ' + (item.compensation_frequency || '') : 'Compensation not specified');
+    function addText(parent, tag, className, value) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      element.textContent = escapeText(value);
+      parent.appendChild(element);
+      return element;
+    }
+    function render() {
+      const search = searchInput.value.trim().toLowerCase();
+      const location = locationInput.value.trim().toLowerCase();
+      const compensation = compensationInput.value;
+      const filtered = internships.filter(item => {
+        const searchable = [item.provider,item.location,item.description,item.contact_name].join(' ').toLowerCase();
+        if (search && !searchable.includes(search)) return false;
+        if (location && !String(item.location).toLowerCase().includes(location)) return false;
+        if (compensation === 'paid' && item.unpaid) return false;
+        if (compensation === 'unpaid' && !item.unpaid) return false;
+        return true;
+      });
+      cards.replaceChildren();
+      document.getElementById('result-count').textContent = filtered.length + (filtered.length === 1 ? ' internship opportunity' : ' internship opportunities');
+      if (!filtered.length) {
+        addText(cards,'p','empty',internships.length ? 'No internships match these filters.' : 'There are no internship opportunities currently listed.');
+        return;
+      }
+      filtered.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'card';
+        addText(card,'h2','',item.provider || 'Internship opportunity');
+        addText(card,'p','location',item.location);
+        const details = document.createElement('div');
+        details.className = 'details';
+        [
+          formatCompensation(item),
+          item.duration ? item.duration + ' ' + item.duration_unit : '',
+          item.intern_count ? item.intern_count + (Number(item.intern_count) === 1 ? ' intern' : ' interns') : '',
+          item.housing_provided ? 'Housing provided' : '',
+          item.meals_provided ? 'Meals provided' : ''
+        ].filter(Boolean).forEach(value => addText(details,'span','detail',value));
+        card.appendChild(details);
+        addText(card,'p','description',item.description);
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        const dates = document.createElement('p');
+        dates.textContent = 'Start date: ' + formatDate(item.start_date) + ' · Application deadline: ' + formatDate(item.application_deadline);
+        meta.appendChild(dates);
+        addText(meta,'p','', 'Transportation: ' + formatCar(item.car_requirement));
+        if (item.overtime_available) addText(meta,'p','','Overtime may be available.');
+        if (item.contact_name || item.contact_email) {
+          const contact = document.createElement('p');
+          contact.appendChild(document.createTextNode('Contact: ' + (item.contact_name || '')));
+          if (item.contact_email) {
+            contact.appendChild(document.createTextNode(' · '));
+            const email = document.createElement('a');
+            email.href = 'mailto:' + encodeURIComponent(item.contact_email);
+            email.textContent = item.contact_email;
+            contact.appendChild(email);
+          }
+          meta.appendChild(contact);
+        }
+        const documentEntries = String(item.supporting_documents || '').split(/\r?\n/).filter(Boolean);
+        if (documentEntries.length) {
+          const list = document.createElement('ul');
+          list.className = 'documents';
+          documentEntries.forEach(entry => {
+            const separator = entry.indexOf(': http');
+            const name = separator >= 0 ? entry.slice(0,separator).trim() : 'Supporting document';
+            const url = separator >= 0 ? entry.slice(separator + 2).trim() : '';
+            const li = document.createElement('li');
+            if (/^https:\/\//i.test(url)) {
+              const link = document.createElement('a');
+              link.href = url;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.textContent = name;
+              li.appendChild(link);
+            } else li.textContent = entry;
+            list.appendChild(li);
+          });
+          meta.appendChild(list);
+        }
+        card.appendChild(meta);
+        cards.appendChild(card);
+      });
+    }
+    [searchInput,locationInput,compensationInput].forEach(input => input.addEventListener('input',render));
+    render();
+  </script>
+</body>
+</html>
