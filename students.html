@@ -9,31 +9,37 @@
 </style></head>
 <body><main class="wrap">
 <header><p class="eyebrow">North Bennet Street School</p><h1 id="page-title"></h1><p id="page-intro" class="muted"></p></header>
-<section id="access" class="panel"><h2>Student access</h2><p class="muted">Enter your NBSS email address to view current internship opportunities. Your email must end in @nbss.edu.</p><label for="email">NBSS email address</label><input id="email" type="email" autocomplete="email" placeholder="name@nbss.edu" required><button id="continue">View opportunities</button><p id="access-status" class="status" role="status"></p></section>
+<section id="access" class="panel"><h2>Student access</h2><p class="muted">Sign in with your NBSS Google Workspace account to view current internship opportunities.</p><div id="google-signin"></div><p id="access-status" class="status" role="status"></p></section>
 <section id="portal" class="hidden"><div class="panel"><h2>Internship opportunities</h2><p class="muted" id="welcome"></p><p class="muted">Contact the provider directly using the information in each listing to learn more and apply.</p><input id="search" placeholder="Search opportunities or locations"></div><div id="opportunity-cards" class="cards"></div></section>
 </main>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
+const oauthClientId=<?= JSON.stringify(oauthClientId) ?>;
 const departmentId=<?= JSON.stringify(departmentId) ?>;
 const settings=<?= settingsJson ?>;
 let portalData=null;
 const $=id=>document.getElementById(id);
 $('page-title').textContent=settings['Student Page Title']||'Internship Opportunities';
-$('page-intro').textContent=settings['Student Page Intro']||'Enter your NBSS email address to browse current opportunities.';
+$('page-intro').textContent=settings['Student Page Intro']||'Sign in with your NBSS Google Workspace account to browse current opportunities.';
 function status(id,msg,type=''){ $(id).textContent=msg;$(id).className='status '+type; }
 function call(name,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||'Request failed.')))[name](...args));}
-$('continue').onclick=async()=>{
-  const email=$('email').value.trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!email.endsWith('@nbss.edu')) return status('access-status','Enter a valid email address ending in @nbss.edu.','error');
-  $('continue').disabled=true;
-  try{
-    portalData=await call('getStudentOpportunities',departmentId,email);
+function handleCredentialResponse(response) {
+  if (!response || !response.credential) return status('access-status','Google sign-in did not return a credential. Please try again.','error');
+  status('access-status','Verifying your NBSS account…');
+  call('getStudentOpportunities',departmentId,response.credential).then(data=>{
+    portalData=data;
     $('access').classList.add('hidden');
     $('portal').classList.remove('hidden');
-    $('welcome').textContent='Showing opportunities for '+email;
+    $('welcome').textContent='Signed in as '+data.email;
     renderOpportunities();
-  }catch(e){status('access-status',e.message,'error');}
-  finally{$('continue').disabled=false;}
-};
+  }).catch(e=>status('access-status',e.message,'error'));
+}
+window.addEventListener('load',()=>{
+  if(!oauthClientId) return status('access-status','Google sign-in is not configured. Contact the internship tracker administrator.','error');
+  if(!window.google||!google.accounts||!google.accounts.id) return status('access-status','Google sign-in could not load. Refresh the page and try again.','error');
+  google.accounts.id.initialize({client_id:oauthClientId,callback:handleCredentialResponse,auto_select:false});
+  google.accounts.id.renderButton($('google-signin'),{theme:'outline',size:'large',text:'signin_with',shape:'rectangular',logo_alignment:'left'});
+});
 $('search').oninput=renderOpportunities;
 function renderOpportunities(){
   if(!portalData)return;
