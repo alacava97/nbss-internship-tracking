@@ -201,7 +201,7 @@ function getStudentPortalData_(studentId, departmentId) {
   const applications=getRows_('Applications').filter(r=>String(r['Student ID'])===studentId && normalizeId_(r['Department ID'])===departmentId).map(a=>{
     const o=opportunities.find(x=>x.id===String(a['Opportunity ID']));
     const source=getRows_('Internships').find(x=>String(x['Opportunity ID'])===String(a['Opportunity ID']));
-    return {id:String(a['Application ID']),provider:source?String(source['Opportunity Provider']):'Internship',submitted:formatDate_(a['Submitted At']),status:String(a.Status||'Submitted'),notes:String(a['Administrator Notes']||'')};
+    return {id:String(a['Application ID']),opportunityId:String(a['Opportunity ID']),provider:source?String(source['Opportunity Provider']):'Internship',submitted:formatDate_(a['Submitted At']),status:String(a.Status||'Submitted'),notes:String(a['Administrator Notes']||'')};
   });
   return {opportunities:opportunities,applications:applications};
 }
