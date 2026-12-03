@@ -58,11 +58,11 @@ function doGet(e) {
 }
 
 function webAppUrl_() {
-  const deployed = ScriptApp.getService().getUrl();
-  if (deployed) return canonicalWebAppUrl_(deployed);
   const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
   if (saved) return canonicalWebAppUrl_(saved);
-  throw new Error('The web app URL is unavailable. Deploy this project as a web app first.');
+  const deployed = ScriptApp.getService().getUrl();
+  if (deployed) return canonicalWebAppUrl_(deployed);
+  throw new Error('The web app URL is unavailable. Set the NBSS_WEB_APP_URL script property to the active web app URL.');
 }
 
 function canonicalWebAppUrl_(value) {
