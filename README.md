@@ -7,8 +7,6 @@ A multi-department internship system built as one Google Apps Script web app bou
 - One new Google Spreadsheet is the database and administration workspace.
 - One Apps Script project is bound to that spreadsheet (Extensions → Apps Script).
 - One web app serves department-specific opportunity submission pages and student portals.
-- Students sign in using a one-time code sent to an `@nbss.edu` email address. No student ID or student directory is maintained; applications are associated with the verified email address.
-- Applications and their statuses are stored centrally.
 
 No Sheets add-on, Marketplace deployment, separate department spreadsheet, or separate department Apps Script project is used.
 
@@ -22,7 +20,7 @@ No Sheets add-on, Marketplace deployment, separate department spreadsheet, or se
 6. The initializer creates the database tabs and seeds Piano Technology as the first department. Add other departments in the Departments tab.
 7. Deploy → New deployment → Web app:
    - Execute as: Me (the spreadsheet owner/deployment owner).
-   - Who has access: Anyone. Student access is protected by emailed one-time codes; provider forms are public.
+   - Who has access: Anyone. The student page asks for an `@nbss.edu` email address before showing listings; provider forms are public.
 8. Copy the deployed URL ending in `/exec`. In the spreadsheet, choose Internship Tracker → Set deployed web app URL and paste it. Then choose Internship Tracker → Show department portal URLs. This saved URL is used for department links and provider edit links. If you create a new deployment version with a different URL, update it here.
 
 ## Department configuration
@@ -34,20 +32,17 @@ Each department has:
 - Provider edit link: generated after submission.
 - Student portal: `/exec?department=department-id&view=students`
 
-Administrators manage publication and application status directly in the central spreadsheet:
+Administrators manage listings directly in the central spreadsheet:
 - Set `Publish to Students` to TRUE to publish an internship.
-- Update an application's `Status` and `Administrator Notes` in Applications.
 - Add or deactivate departments in Departments.
 
 ## Tabs
 
 - Departments: department configuration and Drive folder IDs.
 - Internships: all provider-submitted opportunities.
-- Applications: submissions and administrator-managed status/notes.
-- LoginCodes: short-lived one-time sign-in codes (stored as hashes).
 
 ## Security and deployment notes
 
-The web app executes as its deployment owner, who must retain access to the spreadsheet and Drive. Only addresses ending in `@nbss.edu` can request or verify student sign-in codes. One-time student codes expire after 10 minutes and are limited to five attempts. Anyone can submit a provider form; no account or NBSS email is required. Student sessions are held in Apps Script cache for up to six hours. Students can see only opportunities and applications for the department portal through which they signed in. Provider edit links are bearer links: anyone possessing one can edit the associated opportunity.
+The web app executes as its deployment owner, who must retain access to the spreadsheet and Drive. The student page requires an entered email address ending in `@nbss.edu`, but this is a format check only: it does not verify ownership of the address or authenticate the visitor. Because the web app is public, this check is not a security boundary; anyone with the URL and the ability to call the web app can potentially retrieve published listings. Do not publish confidential information there. Anyone can submit a provider form; no account or NBSS email is required. Provider edit links are bearer links: anyone possessing one can edit the associated opportunity.
 
-The student portal supports email-code sign-in, opportunity browsing, application submission, optional resume upload, and application status/administrator notes. Student applications are identified by the verified NBSS email address; no student ID records are created.
+The student portal displays published opportunities and provider contact information. Students contact providers and apply independently; the tracker does not collect applications or student records.
