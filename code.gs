@@ -47,6 +47,7 @@ function doGet(e) {
     const t = HtmlService.createTemplateFromFile('form');
     t.departmentId = id;
     t.trackerId = id;
+    t.settings = settings;
     t.settingsJson = json_(settings);
     t.initialDataJson = json_(record || {});
     t.isEditing = Boolean(record);
