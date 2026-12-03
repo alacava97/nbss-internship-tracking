@@ -1,74 +1,55 @@
 # NBSS Internship Tracker
 
-A single Google Apps Script web application backed by one central Google Spreadsheet. Every department has its own submission form and student opportunity portal, while administrators manage all departments and records in one place.
+A multi-department internship system built as one Google Apps Script web app bound to one central Google Spreadsheet.
 
 ## Architecture
 
-- One standalone Apps Script project.
-- One central spreadsheet (the existing Piano Technology tracker spreadsheet is reused).
-- One shared web application with department-specific URLs.
-- Department configuration and all opportunity records live in the central spreadsheet.
-- No Google Sheets add-on, Marketplace listing, per-department spreadsheet, or per-department Apps Script project is required.
+- One new Google Spreadsheet is the database and administration workspace.
+- One Apps Script project is bound to that spreadsheet (Extensions → Apps Script).
+- One web app serves department-specific opportunity submission pages and student portals.
+- Students sign in using a one-time code sent to their email. The same student record can be associated with multiple departments.
+- Applications and their statuses are stored centrally.
 
-## Spreadsheet structure
+No Sheets add-on, Marketplace deployment, separate department spreadsheet, or separate department Apps Script project is used.
 
-| Tab | Purpose |
-| --- | --- |
-| Departments | Department IDs, names, active status, page titles, instructions, contact email, visibility settings, and document folder IDs |
-| Internships | All department opportunities in one table, identified by Department ID |
-| Students | Shared student directory structure, with each student associated with a department |
-| Applications | Shared application-tracking structure, associated with departments, students, and opportunities |
+## Start from a new spreadsheet
 
-### Managing departments
+1. Create a new blank Google Spreadsheet in the NBSS Google Workspace account that should own the database.
+2. Open that spreadsheet and select Extensions → Apps Script. This creates the container-bound Apps Script project.
+3. In the Apps Script editor, replace `Code.gs` with the repository's `code.gs` contents. Add HTML files named exactly `form` and `students`, and paste in `form.html` and `students.html`.
+4. Replace the manifest in Project Settings with `appsscript.json` (enable "Show appsscript.json manifest file in editor" first).
+5. Save, return to the spreadsheet, reload it, and choose Internship Tracker → Initialize / repair database. Approve the requested spreadsheet, Drive, and email permissions.
+6. The initializer creates the database tabs and seeds Piano Technology as the first department. Add other departments in the Departments tab.
+7. Deploy → New deployment → Web app:
+   - Execute as: Me (the spreadsheet owner/deployment owner).
+   - Who has access: Anyone. Student access is protected by emailed one-time codes; provider forms are public.
+8. Copy the deployed URL, then use Internship Tracker → Show department portal URLs to get the links. If you create a new deployment version later, distribute the current /exec URL.
 
-Administrators add and edit departments directly in the Departments tab. Each department needs a unique URL-safe ID, such as piano-technology or cabinetmaking.
+## Department configuration
 
-Required columns are created automatically. For a new department, add a row with:
-- Department ID: unique lowercase identifier using letters, numbers, and hyphens
-- Department Name
-- Active: checked
-- Application Title
-- Submission Page Intro
-- Student Page Title
-- Student Page Intro
-- Contact Email
-- Public Listings Enabled: checked when listings should be visible
-- Show Supporting Documents to Students: unchecked unless document links are intentionally public
-- Supporting Documents Folder ID: leave blank; the application creates this folder on first upload
+Add one row to Departments per department. Use a unique URL-safe Department ID (lowercase letters, numbers, hyphens), Department Name, Active=TRUE, and Public Listings Enabled=TRUE. The remaining title, intro, and contact columns are optional. Do not rename headers.
 
-Do not rename the column headers. Do not reuse a Department ID after deleting or renaming a department.
+Each department has:
+- Provider form: `/exec?department=department-id`
+- Provider edit link: generated after submission.
+- Student portal: `/exec?department=department-id&view=students`
 
-## Department URLs
+Administrators manage publication and application status directly in the central spreadsheet:
+- Set `Publish to Students` to TRUE to publish an internship.
+- Update an application's `Status` and `Administrator Notes` in Applications.
+- Add or deactivate departments in Departments.
 
-Use the deployed web app URL ending in /exec.
+## Tabs
 
-- Provider submission: /exec?department=DEPARTMENT_ID
-- Provider edit: generated automatically after submission; edit tokens are department-scoped.
-- Student opportunity portal: /exec?department=DEPARTMENT_ID&view=students
+- Departments: department configuration and Drive folder IDs.
+- Internships: all provider-submitted opportunities.
+- Students: shared student identities.
+- StudentDepartments: department associations for students.
+- Applications: submissions and administrator-managed status/notes.
+- LoginCodes: short-lived one-time sign-in codes (stored as hashes).
 
-The Piano Technology department uses piano-technology. The legacy tracker query parameter remains accepted for old links during transition.
+## Security and deployment notes
 
-## Setup and deployment
+The web app executes as its deployment owner, who must retain access to the spreadsheet and Drive. One-time student codes expire after 10 minutes and are limited to five attempts. Student sessions are held in Apps Script cache for up to six hours. Students can see only opportunities and applications for the department portal through which they signed in. Provider edit links are bearer links: anyone possessing one can edit the associated opportunity.
 
-1. Open the existing Apps Script project associated with the internship tracker.
-2. Replace code.gs, form.html, and students.html with the repository versions. Replace appsscript.json as well.
-3. In Project Settings → Script Properties, set PUBLIC_WEB_APP_URL to the existing deployed web app URL ending in /exec. The code includes the previously configured URL as a fallback.
-4. In the Apps Script editor, run initializeCentralDatabase once and authorize spreadsheet and Drive access. This reuses the existing Piano Technology spreadsheet, adds the central tabs, and assigns existing opportunity rows to Piano Technology. It does not delete existing opportunity data.
-5. Deploy → Manage deployments → Edit the web app deployment, select a new version, and deploy.
-   - Execute as: the account that owns the central spreadsheet and uploaded files.
-   - Who has access: Anyone (the public submission form and public listings require this).
-6. Test the Piano Technology submission and student URLs.
-7. Add additional department rows to the Departments tab and distribute their department-specific URLs.
-
-## Data and privacy
-
-- All opportunities are stored in the single Internships tab. Do not create a separate spreadsheet for a department.
-- New opportunities default to unpublished. Administrators check Publish to Students after review.
-- Supporting documents are stored in a Drive folder per department. Links are hidden from students unless the department setting explicitly enables them.
-- The public student page currently provides searchable/filterable opportunity listings. The Students and Applications tabs establish the shared data model for the next student-account/application workflow; student sign-in, application submission, and application-status views are not yet implemented in this version.
-- The public form uses bearer edit tokens. Anyone with an edit link can edit that opportunity; share those links only with the intended provider.
-- The web app executes as its deployment owner. That account must retain access to the central spreadsheet and Drive.
-
-## Legacy migration
-
-The existing Piano Technology spreadsheet is reused as the central spreadsheet. The setup function renames Internship Opportunities to Internships if necessary, adds missing columns, and assigns any existing unassigned opportunity rows to piano-technology. Existing records and document links are preserved.
+The student portal supports email-code sign-in, opportunity browsing, application submission, optional resume upload, and application status/administrator notes. Student name fields can be populated by administrators in the Students tab.
