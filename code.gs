@@ -92,8 +92,10 @@ function refreshDepartmentUrls_(ss) {
   for (let row = 2; row <= sh.getLastRow(); row++) {
     const id = normalizeId_(sh.getRange(row, idCol).getValue());
     if (!id) continue;
-    sh.getRange(row, providerCol).setFormula('=HYPERLINK("' + base + '?department="&ENCODEURL(A' + row + '),"Open provider form")');
-    sh.getRange(row, studentCol).setFormula('=HYPERLINK("' + base + '?department="&ENCODEURL(A' + row + ')&"&view=students","Open student page")');
+    const providerUrl = '"' + base + '?department="&ENCODEURL(A' + row + ')';
+    const studentUrl = '"' + base + '?department="&ENCODEURL(A' + row + ')&"&view=students"';
+    sh.getRange(row, providerCol).setFormula('=HYPERLINK(' + providerUrl + ',' + providerUrl + ')');
+    sh.getRange(row, studentCol).setFormula('=HYPERLINK(' + studentUrl + ',' + studentUrl + ')');
   }
 }
 
