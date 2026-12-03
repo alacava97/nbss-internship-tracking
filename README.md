@@ -21,7 +21,7 @@ The add-on creates the required headers and preserves existing columns/data. `Pu
 
 ### Settings
 
-Settings are ordinary key/value rows and are edited directly in Google Sheets. Current settings:
+Settings are ordinary key/value rows and are edited directly in Google Sheets. The two visibility settings are checkboxes. Current settings:
 
 | Setting | Purpose |
 | --- | --- |
