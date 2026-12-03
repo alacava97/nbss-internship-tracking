@@ -41,13 +41,6 @@ function onInstall() {
   onOpen();
 }
 
-function onHomepage() {
-  return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('NBSS Internship Tracker'))
-    .addSection(CardService.newCardSection()
-      .addWidget(CardService.newTextParagraph().setText('Use the NBSS Internship Tracker menu in Google Sheets to initialize this spreadsheet, create provider edit links, and retrieve the public pages. Settings are edited directly in the Settings sheet.')))
-    .build();
-}
 
 function createNewTrackerSpreadsheet() {
   const appOwner = PropertiesService.getScriptProperties().getProperty('CENTRAL_APP_OWNER_EMAIL');
