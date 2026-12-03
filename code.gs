@@ -20,6 +20,7 @@ function initializeCentralDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Open this Apps Script project from the new central spreadsheet using Extensions → Apps Script.');
   PropertiesService.getScriptProperties().setProperty(DB_PROPERTY, ss.getId());
+  ['Students','StudentDepartments'].forEach(name => { const obsolete = ss.getSheetByName(name); if (obsolete) ss.deleteSheet(obsolete); });
   Object.keys(SHEETS).forEach(name => ensureSheet_(ss, name, SHEETS[name]));
   seedDepartment_(ss);
   formatDatabase_(ss);
