@@ -520,15 +520,28 @@ function isSettingTrue_(value) {
 }
 
 function getSupportingDocumentsFolder_(spreadsheetId) {
-  const settingsSheet = ensureSettingsSheet_(SpreadsheetApp.openById(spreadsheetId));
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  const settingsSheet = ensureSettingsSheet_(spreadsheet);
   const settings = getSettingsFromSheet_(settingsSheet);
-  let folderId = settings['Supporting Documents Folder ID'];
+  let folder = null;
+  const folderId = settings['Supporting Documents Folder ID'];
   if (folderId) {
-    try { return DriveApp.getFolderById(folderId); } catch (error) {}
+    try { folder = DriveApp.getFolderById(folderId); } catch (error) {}
   }
-  const department = settings['Department Name'] || 'Department';
-  const folder = DriveApp.createFolder('NBSS Internship Documents - ' + department);
-  setSetting_(settingsSheet, 'Supporting Documents Folder ID', folder.getId());
+  if (!folder) {
+    const department = settings['Department Name'] || 'Department';
+    folder = DriveApp.createFolder('NBSS Internship Documents - ' + department);
+    setSetting_(settingsSheet, 'Supporting Documents Folder ID', folder.getId());
+  }
+
+  // Keep the document folder accessible to the people who can manage this tracker.
+  const editorEmails = spreadsheet.getEditors()
+    .map(user => user.getEmail())
+    .filter(Boolean);
+  const owner = spreadsheet.getOwner();
+  if (owner && owner.getEmail()) editorEmails.push(owner.getEmail());
+  const uniqueEmails = [...new Set(editorEmails)];
+  if (uniqueEmails.length) folder.addEditors(uniqueEmails);
   return folder;
 }
 
