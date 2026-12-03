@@ -73,11 +73,33 @@ function setDeployedWebAppUrl() {
 }
 
 function webAppUrl_() {
-  const deployed = ScriptApp.getService().getUrl();
-  if (deployed) return deployed;
+  // Prefer the URL explicitly saved by the spreadsheet owner. Apps Script may
+  // return a domain-specific /a/<domain>/ URL that does not open reliably.
   const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
-  if (saved) return saved;
+  if (saved) return canonicalWebAppUrl_(saved);
+
+  // Fallback for deployments where the owner has not saved the URL yet.
+  const deployed = ScriptApp.getService().getUrl();
+  if (deployed) return canonicalWebAppUrl_(deployed);
+
   throw new Error('The deployed web app URL is not set. Deploy the project as a web app, then choose Internship Tracker → Set deployed web app URL and paste the URL ending in /exec.');
+}
+
+function canonicalWebAppUrl_(value) {
+  const url = String(value || '').trim();
+  // Accept both the standard Apps Script URL and Google's domain-specific
+  // variant, but always emit the standard URL form.
+  const match = url.match(/^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/exec\/?(?:[?#].*)?$/);
+  if (!match) throw new Error('The saved web app URL is invalid. Use the deployed URL ending in /exec.');
+  return 'https://script.google.com/macros/s/' + match[1] + '/exec';
+}
+
+function portalUrl_(departmentId, params) {
+  const query = Object.keys(params || {}).map(key =>
+    encodeURIComponent(key) + '=' + encodeURIComponent(String(params[key]))
+  );
+  query.unshift('department=' + encodeURIComponent(normalizeId_(departmentId)));
+  return webAppUrl_() + '?' + query.join('&');
 }
 
 function showDepartmentPortalUrls() {
@@ -87,8 +109,8 @@ function showDepartmentPortalUrls() {
   const rows = getRows_('Departments');
   const links = rows.filter(r => truth_(r.Active)).map(r => {
     const id = normalizeId_(r['Department ID']);
-    return r['Department Name'] + '\nSubmission: ' + base + '?department=' + encodeURIComponent(id) +
-      '\nStudent portal: ' + base + '?department=' + encodeURIComponent(id) + '&view=students';
+    return r['Department Name'] + '\nSubmission: ' + portalUrl_(id, {}) +
+      '\nStudent portal: ' + portalUrl_(id, {view:'students'});
   });
   SpreadsheetApp.getUi().alert('Department portal URLs', links.join('\n\n') || 'No active departments.', SpreadsheetApp.getUi().ButtonSet.OK);
 }
@@ -149,7 +171,7 @@ function saveInternshipOpportunity(departmentId, data) {
   const output = headers.map(h => Object.prototype.hasOwnProperty.call(record,h) ? record[h] : (h==='Edit Link' ? '' : (rowNo ? old[ix[h]] : '')));
   if (rowNo) sh.getRange(rowNo,1,1,headers.length).setValues([output]);
   else { rowNo=sh.getLastRow()+1; sh.getRange(rowNo,1,1,headers.length).setValues([output]); }
-  const link = webAppUrl_() + '?department=' + encodeURIComponent(normalizeId_(departmentId)) + '&token=' + encodeURIComponent(token);
+  const link = portalUrl_(departmentId, {token:token});
   sh.getRange(rowNo,ix['Edit Link']+1).setValue(link);
   return {success:true,message:data.edit_token ? 'Your changes have been saved.' : 'Your submission has been recorded.'};
 }
