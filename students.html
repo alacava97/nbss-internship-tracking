@@ -53,7 +53,7 @@
     </section>
     <p id="result-count" aria-live="polite"></p>
     <section id="cards" class="cards"></section>
-    <p class="footer">Have an internship opportunity to share? <a id="submission-link" href="#">Submit an opportunity</a></p>
+    <p class="footer"><span id="department-contact"></span> Have an internship opportunity to share? <a id="submission-link" href="#">Submit an opportunity</a></p>
   </main>
   <script>
     const settings = <?!= settingsJson ?>;
@@ -64,6 +64,15 @@
     const locationInput = document.getElementById('location');
     const compensationInput = document.getElementById('compensation');
     document.getElementById('submission-link').href = '?tracker=' + encodeURIComponent(trackerId);
+    const departmentContact = String(settings['Contact Email'] || '').trim();
+    if (departmentContact) {
+      const contact = document.getElementById('department-contact');
+      const link = document.createElement('a');
+      link.href = 'mailto:' + encodeURIComponent(departmentContact);
+      link.textContent = 'Questions? Contact ' + departmentContact + '.';
+      contact.appendChild(link);
+      contact.appendChild(document.createTextNode(' '));
+    }
     const escapeText = value => String(value == null ? '' : value);
     const formatDate = value => {
       if (!value) return 'Not specified';
