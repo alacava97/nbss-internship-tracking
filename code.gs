@@ -2,6 +2,8 @@ const LEGACY_SPREADSHEET_ID = '1xguSZeNZD-lXfcFQosPgUqaKvT06f_XNXDQuibg5SYM';
 const SHEET_NAME = 'Internships';
 const SETTINGS_SHEET_NAME = 'Settings';
 const DEFAULT_TRACKER_PROPERTY = 'DEFAULT_TRACKER_ID';
+const PUBLIC_WEB_APP_URL_PROPERTY = 'PUBLIC_WEB_APP_URL';
+const CONFIGURED_PUBLIC_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyTFENCCJVGTqwH4F26O6wgECkiKgecQVL-cpdgtM6q-f7NSKxSjQNi8UHhKEFY2Q_MRQ/exec';
 
 const DATA_HEADERS = [
   'Submitted At', 'Opportunity Provider', 'Location', 'Start Date', 'Duration',
@@ -168,9 +170,18 @@ function doGet(e) {
 }
 
 function getPublicWebAppUrl_() {
-  const url = ScriptApp.getService().getUrl();
-  if (!url || !url.endsWith('/exec')) {
-    throw new Error('The web app is not deployed. Deploy it as a web app and use the deployed URL ending in /exec.');
+  const properties = PropertiesService.getScriptProperties();
+  let url = properties.getProperty(PUBLIC_WEB_APP_URL_PROPERTY);
+
+  // Seed the Script Property with the confirmed deployment URL if it has not been configured yet.
+  if (!url) {
+    url = CONFIGURED_PUBLIC_WEB_APP_URL;
+    properties.setProperty(PUBLIC_WEB_APP_URL_PROPERTY, url);
+  }
+
+  url = String(url).trim().replace(/\\/$/, '');
+  if (!/^https:\/\/script\\.google\\.com\/macros\/s\/[^/]+\/exec$/.test(url)) {
+    throw new Error('The PUBLIC_WEB_APP_URL script property must contain the deployed web app URL ending in /exec.');
   }
   return url;
 }
