@@ -62,6 +62,7 @@ function doGet(e) {
     template.settingsJson = safeJson_(settings);
     template.internshipsJson = safeJson_(getStudentInternships_(departmentId));
     template.departmentId = departmentId;
+    template.trackerId = departmentId;
     return template.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
   const token = String(params.token || '');
