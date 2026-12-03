@@ -9,35 +9,50 @@
 </style></head>
 <body><main class="wrap">
 <header><p class="eyebrow">North Bennet Street School</p><h1 id="page-title"></h1><p id="page-intro" class="muted"></p></header>
-<section id="login" class="panel"><h2>Student sign in</h2><p class="muted">Use your NBSS email address ending in @nbss.edu. We will send you a one-time sign-in code.</p><label for="email">Email address</label><input id="email" type="email" autocomplete="email" placeholder="name@nbss.edu" required><button id="send-code">Send sign-in code</button><div id="code-area" class="hidden"><label for="code">Six-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><button id="verify-code">Sign in</button></div><p id="login-status" class="status" role="status"></p></section>
-<section id="portal" class="hidden">
-<div class="topline"><div><h2 id="welcome"></h2><p class="muted">Your internship opportunities and applications</p></div><button class="secondary" id="sign-out">Sign out</button></div>
-<div class="tabs"><button id="show-opportunities">Opportunities</button><button class="secondary" id="show-applications">My applications</button></div>
-<div id="opportunities-view"><div class="panel"><input id="search" placeholder="Search opportunities or locations"></div><div id="opportunity-cards" class="cards"></div></div>
-<div id="applications-view" class="panel hidden"><div id="application-list"></div></div>
-</section>
-<div id="apply-panel" class="panel hidden"><div class="topline"><h2 id="apply-title">Apply for internship</h2><button class="secondary" id="cancel-apply">Cancel</button></div><label for="cover-letter">Cover letter / statement of interest</label><textarea id="cover-letter" rows="7" placeholder="Explain your interest and relevant experience."></textarea><label for="resume">Resume (PDF, DOC, or DOCX; optional)</label><input id="resume" type="file" accept=".pdf,.doc,.docx"><button id="submit-application">Submit application</button><p id="apply-status" class="status"></p></div>
+<section id="access" class="panel"><h2>Student access</h2><p class="muted">Enter your NBSS email address to view current internship opportunities. Your email must end in @nbss.edu.</p><label for="email">NBSS email address</label><input id="email" type="email" autocomplete="email" placeholder="name@nbss.edu" required><button id="continue">View opportunities</button><p id="access-status" class="status" role="status"></p></section>
+<section id="portal" class="hidden"><div class="panel"><h2>Internship opportunities</h2><p class="muted" id="welcome"></p><p class="muted">Contact the provider directly using the information in each listing to learn more and apply.</p><input id="search" placeholder="Search opportunities or locations"></div><div id="opportunity-cards" class="cards"></div></section>
 </main>
 <script>
 const departmentId=<?= JSON.stringify(departmentId) ?>;
 const settings=<?= settingsJson ?>;
-let sessionToken='',portalData=null,selectedOpportunity=null;
+let portalData=null;
 const $=id=>document.getElementById(id);
 $('page-title').textContent=settings['Student Page Title']||'Internship Opportunities';
-$('page-intro').textContent=settings['Student Page Intro']||'Sign in to browse opportunities and manage applications.';
+$('page-intro').textContent=settings['Student Page Intro']||'Enter your NBSS email address to browse current opportunities.';
 function status(id,msg,type=''){ $(id).textContent=msg;$(id).className='status '+type; }
 function call(name,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||'Request failed.')))[name](...args));}
-$('send-code').onclick=async()=>{const email=$('email').value.trim().toLowerCase();if(!email)return status('login-status','Enter your NBSS email address.','error');if(!email.endsWith('@nbss.edu'))return status('login-status','Use your NBSS email address ending in @nbss.edu.','error');$('send-code').disabled=true;try{await call('sendStudentCode',departmentId,email);$('code-area').classList.remove('hidden');status('login-status','If the address can receive portal messages, a code has been sent.','success');}catch(e){status('login-status',e.message,'error');}finally{$('send-code').disabled=false;}};
-$('verify-code').onclick=async()=>{try{$('verify-code').disabled=true;const result=await call('verifyStudentCode',departmentId,$('email').value.trim(),$('code').value.trim());sessionToken=result.session;portalData=result.portal;$('login').classList.add('hidden');$('portal').classList.remove('hidden');$('welcome').textContent=result.student.email;renderPortal();}catch(e){status('login-status',e.message,'error');}finally{$('verify-code').disabled=false;}};
-$('sign-out').onclick=()=>{sessionToken='';portalData=null;$('portal').classList.add('hidden');$('login').classList.remove('hidden');$('apply-panel').classList.add('hidden');};
-$('show-opportunities').onclick=()=>{ $('opportunities-view').classList.remove('hidden');$('applications-view').classList.add('hidden');$('show-opportunities').classList.remove('secondary');$('show-applications').classList.add('secondary'); };
-$('show-applications').onclick=()=>{ $('opportunities-view').classList.add('hidden');$('applications-view').classList.remove('hidden');$('show-applications').classList.remove('secondary');$('show-opportunities').classList.add('secondary');renderApplications(); };
+$('continue').onclick=async()=>{
+  const email=$('email').value.trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!email.endsWith('@nbss.edu')) return status('access-status','Enter a valid email address ending in @nbss.edu.','error');
+  $('continue').disabled=true;
+  try{
+    portalData=await call('getStudentOpportunities',departmentId,email);
+    $('access').classList.add('hidden');
+    $('portal').classList.remove('hidden');
+    $('welcome').textContent='Showing opportunities for '+email;
+    renderOpportunities();
+  }catch(e){status('access-status',e.message,'error');}
+  finally{$('continue').disabled=false;}
+};
 $('search').oninput=renderOpportunities;
-function renderPortal(){renderOpportunities();renderApplications();}
-function renderOpportunities(){if(!portalData)return;const q=$('search').value.toLowerCase();const root=$('opportunity-cards');root.replaceChildren();const list=portalData.opportunities.filter(o=>(o.provider+' '+o.location+' '+o.description).toLowerCase().includes(q));if(!list.length){root.textContent='No opportunities match your search.';return;}list.forEach(o=>{const card=document.createElement('article');card.className='card';const h=document.createElement('h2');h.textContent=o.provider;card.appendChild(h);const p=document.createElement('p');p.className='muted';p.textContent=o.location;card.appendChild(p);[o.compensation,o.duration?o.duration+' '+o.durationUnit:'',o.housing?'Housing provided':'',o.meals?'Meals provided':''].filter(Boolean).forEach(v=>{const s=document.createElement('span');s.className='tag';s.textContent=v;card.appendChild(s);});const desc=document.createElement('p');desc.textContent=o.description;card.appendChild(desc);const meta=document.createElement('p');meta.className='muted';meta.textContent='Start: '+o.startDate+' · Deadline: '+o.deadline+' · Transportation: '+({not_required:'Not required',recommended:'Recommended',required:'Required'}[o.car]||o.car);card.appendChild(meta);const applied=portalData.applications.some(a=>a.id&&a.provider===o.provider);const btn=document.createElement('button');btn.textContent='Apply';btn.disabled=new Date(o.deadline+'T23:59:59')<new Date()||portalData.applications.some(a=>a.opportunityId===o.id);btn.onclick=()=>openApply(o);card.appendChild(btn);root.appendChild(card);});}
-function renderApplications(){if(!portalData)return;const root=$('application-list');root.replaceChildren();if(!portalData.applications.length){root.textContent='You have not submitted any applications in this department.';return;}portalData.applications.forEach(a=>{const d=document.createElement('div');d.className='application';const h=document.createElement('h3');h.textContent=a.provider;d.appendChild(h);const p=document.createElement('p');p.textContent='Submitted: '+a.submitted+' · Status: '+a.status;d.appendChild(p);if(a.notes){const n=document.createElement('p');n.textContent='Notes: '+a.notes;d.appendChild(n);}root.appendChild(d);});}
-function openApply(o){selectedOpportunity=o;$('apply-title').textContent='Apply: '+o.provider;$('apply-panel').classList.remove('hidden');$('cover-letter').value='';$('resume').value='';status('apply-status','');$('apply-panel').scrollIntoView({behavior:'smooth'});}
-$('cancel-apply').onclick=()=>$('apply-panel').classList.add('hidden');
-function readResume(file){return new Promise((resolve,reject)=>{if(!file)return resolve(null);const r=new FileReader();r.onload=()=>resolve({name:file.name,mimeType:file.type||'application/octet-stream',data:String(r.result).split(',')[1]});r.onerror=()=>reject(new Error('Could not read resume.'));r.readAsDataURL(file);});}
-$('submit-application').onclick=async()=>{try{const coverLetter=$('cover-letter').value.trim();if(!coverLetter)return status('apply-status','Enter a cover letter or statement of interest.','error');$('submit-application').disabled=true;const resume=await readResume($('resume').files[0]);const result=await call('submitStudentApplication',sessionToken,{opportunityId:selectedOpportunity.id,coverLetter,resume});portalData=result.portal;$('apply-panel').classList.add('hidden');renderPortal();status('apply-status',result.message,'success');}catch(e){status('apply-status',e.message,'error');}finally{$('submit-application').disabled=false;}};
+function renderOpportunities(){
+  if(!portalData)return;
+  const q=$('search').value.toLowerCase(),root=$('opportunity-cards');
+  root.replaceChildren();
+  const list=portalData.opportunities.filter(o=>(o.provider+' '+o.location+' '+o.description+' '+o.contactName+' '+o.contactEmail).toLowerCase().includes(q));
+  if(!list.length){root.textContent='No opportunities match your search.';return;}
+  list.forEach(o=>{
+    const card=document.createElement('article');card.className='card';
+    const h=document.createElement('h2');h.textContent=o.provider;card.appendChild(h);
+    const p=document.createElement('p');p.className='muted';p.textContent=o.location;card.appendChild(p);
+    [o.compensation,o.duration?o.duration+' '+o.durationUnit:'',o.housing?'Housing provided':'',o.meals?'Meals provided':''].filter(Boolean).forEach(v=>{const s=document.createElement('span');s.className='tag';s.textContent=v;card.appendChild(s);});
+    const desc=document.createElement('p');desc.textContent=o.description;card.appendChild(desc);
+    const meta=document.createElement('p');meta.className='muted';meta.textContent='Start: '+o.startDate+' · Application deadline: '+o.deadline+' · Transportation: '+({not_required:'Not required',recommended:'Recommended',required:'Required'}[o.car]||o.car);card.appendChild(meta);
+    const contact=document.createElement('p');contact.innerHTML='<strong>Provider contact</strong>';card.appendChild(contact);
+    const name=document.createElement('p');name.textContent=o.contactName;card.appendChild(name);
+    const email=document.createElement('p');const link=document.createElement('a');link.href='mailto:'+o.contactEmail;link.textContent=o.contactEmail;email.appendChild(link);card.appendChild(email);
+    if(o.documents){const docs=document.createElement('p');docs.textContent='Supporting documents: '+o.documents;card.appendChild(docs);}
+    root.appendChild(card);
+  });
+}
 </script></body></html>
