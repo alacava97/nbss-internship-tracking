@@ -52,8 +52,8 @@ The add-on and web app must be deployed from the same Apps Script project.
    - **Who has access:** Anyone.
    - Use the deployed URL ending in `/exec`.
 4. Deploy and publish the project as a Google Sheets Editor add-on. For NBSS-only distribution, use a private Google Workspace Marketplace listing or the school's approved internal distribution method.
-5. Users install the add-on, open the spreadsheet they want to use, and select **Extensions → NBSS Internship Tracker → Initialize this spreadsheet**.
-6. The initializer creates the tabs, registers the spreadsheet, and shares it with `CENTRAL_APP_OWNER_EMAIL` so the web app can read and write it.
+5. Users install the add-on and select **Extensions → NBSS Internship Tracker → Create a new tracker spreadsheet**. They can also open an existing spreadsheet and choose **Initialize this spreadsheet**.
+6. The add-on creates the tabs, registers the spreadsheet, and shares it with `CENTRAL_APP_OWNER_EMAIL` so the web app can read and write it.
 7. Users edit the Settings tab directly. Use the add-on menu to retrieve the submission and student listing URLs.
 
 The central deployment account must be permitted to access each tracker spreadsheet. If the account cannot be added as an editor by the add-on, share the spreadsheet with it manually.
