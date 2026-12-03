@@ -220,9 +220,9 @@
   </head>
   <body>
     <main class="container">
-      <p class="eyebrow">North Bennet Street School - Piano Technology</p>
-      <h1>Internship Information</h1>
-      <p class="intro">Provide details of the internship opportunity for NBSS piano technology students.</p>
+      <p class="eyebrow"><?= settings['School Name'] ?> · <?= settings['Department Name'] ?></p>
+      <h1><?= settings['Application Title'] || 'Internship Information' ?></h1>
+      <p class="intro"><?= settings['Submission Page Intro'] || 'Provide details of the internship opportunity.' ?></p>
 
       <form>
         <div class="form-grid">
@@ -349,6 +349,7 @@
       <script>
         const initialData = <?!= initialDataJson ?>;
         const isEditing = <?= isEditing ?>;
+        const trackerId = <?= JSON.stringify(trackerId) ?>;
         const existingDocuments = initialData.supporting_documents || '';
         const form = document.querySelector('form');
         const submitButton = document.getElementById('submit-button');
@@ -503,7 +504,7 @@
                 statusMessage.textContent = error.message || 'Unable to submit. Please try again.';
                 submitButton.disabled = false;
               })
-              .saveInternshipOpportunity(data);
+              .saveInternshipOpportunity(trackerId, data);
           } catch (error) {
             statusMessage.className = 'form-status error';
             statusMessage.textContent = error.message || 'Unable to prepare the supporting documents.';
