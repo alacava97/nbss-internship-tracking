@@ -63,7 +63,7 @@
     const searchInput = document.getElementById('search');
     const locationInput = document.getElementById('location');
     const compensationInput = document.getElementById('compensation');
-    document.getElementById('submission-link').href = '?tracker=' + encodeURIComponent(trackerId);
+    document.getElementById('submission-link').href = '?department=' + encodeURIComponent(trackerId);
     const departmentContact = String(settings['Contact Email'] || '').trim();
     if (departmentContact) {
       const contact = document.getElementById('department-contact');
