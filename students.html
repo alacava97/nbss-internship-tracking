@@ -361,13 +361,28 @@
       try {
         localStorage.removeItem(sessionStorageKey);
       } catch (error) {
-        // The in-memory session is still cleared if browser storage is blocked.
+        // Browser storage may be unavailable in the Apps Script sandbox.
       }
+    }
+
+    // Keep the signed session in the URL so a page refresh restores it even
+    // when Apps Script's sandbox does not retain browser storage.
+    function persistSessionInUrl_(ticket) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('authTicket', ticket);
+      window.history.replaceState({}, document.title, url.toString());
+    }
+
+    function removeSessionFromUrl_() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('authTicket');
+      window.history.replaceState({}, document.title, url.toString());
     }
 
     // Clear the saved session and return to the sign-in panel.
     function signOut() {
       clearSavedSession_();
+      removeSessionFromUrl_();
       authTicket = '';
       portalData = null;
       $('portal').classList.add('hidden');
@@ -475,15 +490,8 @@
             authWindow = null;
             activeFlowId = '';
             authTicket = ticket;
-
-            const saved = saveSession_(ticket);
-            if (!saved) {
-              status(
-                'access-status',
-                'Sign-in succeeded, but this browser blocked saved sign-in. You may need to sign in again after leaving or refreshing this page.',
-                'error'
-              );
-            }
+            saveSession_(ticket);
+            persistSessionInUrl_(ticket);
 
             loadStudentPortal();
             return;
@@ -529,11 +537,8 @@
 
       if (initialAuthTicket) {
         saveSession_(authTicket);
-
-        // Remove the ticket from the address bar after saving it locally.
-        const cleanUrl = new URL(window.location.href);
-        cleanUrl.searchParams.delete('authTicket');
-        window.history.replaceState({}, document.title, cleanUrl.toString());
+        // Keep authTicket in the URL so refreshing the portal preserves sign-in.
+        persistSessionInUrl_(authTicket);
       }
 
       status('access-status', 'Verifying your NBSS account…');
