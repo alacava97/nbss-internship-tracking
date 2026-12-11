@@ -601,10 +601,25 @@
         card.appendChild(contactEmail);
 
         // Supporting documents are included only when enabled in department settings.
+        // Each stored entry uses the format "filename: URL".
         if (opportunity.documents) {
-          const documents = document.createElement('p');
-          documents.textContent =
-            'Supporting documents: ' + opportunity.documents;
+          const documents = document.createElement('div');
+          const heading = document.createElement('p');
+          heading.textContent = 'Supporting documents:';
+          documents.appendChild(heading);
+
+          opportunity.documents.split(/\r?\n/).filter(Boolean).forEach(entry => {
+            const match = entry.match(/^(.*?):\s*(https?:\/\/\S+)$/);
+            const link = document.createElement('a');
+            link.href = match ? match[2] : entry.trim();
+            link.textContent = match ? match[1] : entry.trim();
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.style.display = 'block';
+            link.style.marginBottom = '0.25rem';
+            documents.appendChild(link);
+          });
+
           card.appendChild(documents);
         }
 
