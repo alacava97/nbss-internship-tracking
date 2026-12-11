@@ -45,6 +45,6 @@ Administrators manage listings directly in the central spreadsheet:
 
 ## Security and deployment notes
 
-The web app executes as its deployment owner, who must retain access to the spreadsheet and Drive. The student page requires Google OAuth sign-in and verifies the ID token with Google, including its audience, verified email, and `nbss.edu` hosted domain. Students must use an NBSS Google Workspace account. Anyone can submit a provider form; no account or NBSS email is required. Provider edit links are bearer links: anyone possessing one can edit the associated opportunity.
+The web app executes as its deployment owner, who must retain access to the spreadsheet and Drive. Student sign-in uses the OAuth 2.0 authorization-code flow with a one-time state value, exchanges the code server-side, and verifies the Google account through Google's user-info endpoint. Access is limited to accounts with a verified email ending in `@nbss.edu`. Anyone can submit a provider form without signing in. Provider edit links are bearer links: anyone possessing one can edit the associated opportunity.
 
 The student portal displays published opportunities and provider contact information. Students contact providers and apply independently; the tracker does not collect applications or student records.
