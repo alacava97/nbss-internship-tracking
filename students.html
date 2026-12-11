@@ -9,12 +9,13 @@
 </style></head>
 <body><main class="wrap">
 <header><p class="eyebrow">North Bennet Street School</p><h1 id="page-title"></h1><p id="page-intro" class="muted"></p></header>
+<div id="oauth-config" data-client-id="<?= oauthClientId ?>"></div>
 <section id="access" class="panel"><h2>Student access</h2><p class="muted">Sign in with your NBSS Google Workspace account to view current internship opportunities.</p><div id="google-signin"></div><p id="access-status" class="status" role="status"></p></section>
 <section id="portal" class="hidden"><div class="panel"><h2>Internship opportunities</h2><p class="muted" id="welcome"></p><p class="muted">Contact the provider directly using the information in each listing to learn more and apply.</p><input id="search" placeholder="Search opportunities or locations"></div><div id="opportunity-cards" class="cards"></div></section>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
-const oauthClientId=<?= JSON.stringify(oauthClientId) ?>;
+const oauthClientId=document.getElementById('oauth-config').dataset.clientId;
 const departmentId=<?= JSON.stringify(departmentId) ?>;
 const settings=<?= settingsJson ?>;
 let portalData=null;
