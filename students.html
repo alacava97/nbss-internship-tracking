@@ -486,18 +486,23 @@
           required: 'Required'
         };
 
-        const metadata = document.createElement('p');
-        metadata.className = 'muted';
         const duration = opportunity.duration
           ? opportunity.duration + ' ' + opportunity.durationUnit
           : 'Not specified';
 
-        metadata.textContent =
-          'Start: ' + displayDate(opportunity.startDate) +
-          ' · Duration: ' + duration +
-          ' · Application deadline: ' + displayDate(opportunity.deadline) +
-          ' · Transportation: ' +
-          (carLabels[opportunity.car] || opportunity.car);
+        const metadata = document.createElement('div');
+
+        [
+          'Start: ' + displayDate(opportunity.startDate),
+          'Duration: ' + duration,
+          'Deadline: ' + displayDate(opportunity.deadline),
+          'Transportation: ' +
+            (carLabels[opportunity.car] || opportunity.car || 'Not specified')
+        ].forEach(value => {
+          const line = document.createElement('p');
+          line.textContent = value;
+          metadata.appendChild(line);
+        });
 
         card.appendChild(metadata);
 
