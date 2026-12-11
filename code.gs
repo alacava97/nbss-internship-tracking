@@ -524,7 +524,20 @@ function verifyStudentSessionToken_(token) {
   // Accept either the signed token itself or its URL-safe v1_ wrapper.
   // Decode here as well as in doGet so every validation path is covered.
   const received = String(token || '');
-  const value = decodeStudentSessionUrlParam_(received);
+  let normalizedToken = received;
+
+  // Some Apps Script template/client paths can hand back a JSON-stringified
+  // token. Unwrap that representation before URL-wrapper decoding.
+  if (normalizedToken.startsWith('"')) {
+    try {
+      const parsed = JSON.parse(normalizedToken);
+      if (typeof parsed === 'string') normalizedToken = parsed;
+    } catch (error) {
+      // Leave malformed input unchanged so the format diagnostic can report it.
+    }
+  }
+
+  const value = decodeStudentSessionUrlParam_(normalizedToken);
 
   if (!value) {
     throw new Error(
