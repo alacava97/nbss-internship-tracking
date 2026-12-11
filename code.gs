@@ -414,14 +414,8 @@ function handleGoogleOAuthCallback_(request) {
       return oauthErrorPage_('Access is limited to verified @nbss.edu Google accounts. Close this window and sign in with your NBSS account.');
     }
 
-    const ticket =
-      Utilities.getUuid().replace(/-/g, '') +
-      Utilities.getUuid().replace(/-/g, '');
-    cache.put(
-      'nbss_student_auth_' + ticket,
-      JSON.stringify({ email: email, departmentId: departmentId }),
-      21600
-    );
+    // Issue a signed session token that remains valid across page reloads.
+    const ticket = createStudentSessionToken_(email, departmentId);
 
     const destination = portalUrl_(departmentId, {
       view: 'students',
@@ -461,19 +455,85 @@ function oauthErrorPage_(message) {
   );
 }
 
+// Create a persistent, signed student session token.
+function createStudentSessionToken_(email, departmentId) {
+  const properties = PropertiesService.getScriptProperties();
+  let secret = properties.getProperty('NBSS_STUDENT_SESSION_SECRET');
+
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid();
+    properties.setProperty('NBSS_STUDENT_SESSION_SECRET', secret);
+  }
+
+  const session = {
+    email: normalizeEmail_(email),
+    departmentId: normalizeId_(departmentId),
+    expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+  };
+
+  const payload = base64UrlEncode_(JSON.stringify(session));
+  const signature = base64UrlEncode_(
+    Utilities.computeHmacSha256Signature(payload, secret)
+  );
+
+  return payload + '.' + signature;
+}
+
+// Verify the token signature, expiry, and required session fields.
+function verifyStudentSessionToken_(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) ||
+      !/^[A-Za-z0-9_-]+$/.test(parts[1])) {
+    return null;
+  }
+
+  const secret = PropertiesService.getScriptProperties()
+    .getProperty('NBSS_STUDENT_SESSION_SECRET');
+
+  if (!secret) return null;
+
+  const expectedSignature = base64UrlEncode_(
+    Utilities.computeHmacSha256Signature(parts[0], secret)
+  );
+
+  if (parts[1] !== expectedSignature) return null;
+
+  try {
+    const session = JSON.parse(
+      Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0]))
+        .getDataAsString('UTF-8')
+    );
+
+    if (!session.email || !session.departmentId ||
+        !Number.isFinite(Number(session.expiresAt)) ||
+        Number(session.expiresAt) <= Date.now()) {
+      return null;
+    }
+
+    return session;
+  } catch (error) {
+    return null;
+  }
+}
+
+// Encode strings or byte arrays as unpadded URL-safe Base64.
+function base64UrlEncode_(value) {
+  return Utilities.base64EncodeWebSafe(value).replace(/=+$/g, '');
+}
+
 // Validate the sign-in ticket and return only published opportunities for this department.
 function getStudentOpportunities(departmentId, authTicket) {
   const ticket = String(authTicket || '');
-  if (!/^[a-f0-9]{64}$/.test(ticket)) {
-    throw new Error('Sign in with your NBSS Google account to view internship opportunities.');
+  const session = verifyStudentSessionToken_(ticket);
+
+  if (!session) {
+    throw new Error('Your sign-in has expired. Sign in again with your NBSS Google account.');
   }
 
-  const stored = CacheService.getScriptCache().get('nbss_student_auth_' + ticket);
-  if (!stored) throw new Error('Your sign-in has expired. Sign in again with your NBSS Google account.');
-  const session = JSON.parse(stored);
   if (session.departmentId !== normalizeId_(departmentId)) {
     throw new Error('This sign-in is not valid for this department. Sign in again.');
   }
+
   const email = normalizeEmail_(session.email);
   if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
     throw new Error('Access is limited to verified @nbss.edu Google accounts.');
