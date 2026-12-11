@@ -27,9 +27,13 @@ $('google-signin').addEventListener('click',startGoogleSignIn);
 
 let authWindow=null;
 window.addEventListener('message',event=>{
-  if(!authWindow || event.source!==authWindow) return;
+  if(!authWindow) return;
+
   const message=event.data||{};
-  if(message.type!=='NBSS_OAUTH_COMPLETE' || typeof message.ticket!=='string') return;
+  if(message.type!=='NBSS_OAUTH_COMPLETE' ||
+     typeof message.ticket!=='string' ||
+     !/^[a-f0-9]{64}$/.test(message.ticket)) return;
+
   authTicket=message.ticket;
   authWindow=null;
   loadStudentPortal();
