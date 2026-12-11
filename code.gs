@@ -36,7 +36,6 @@ function doGet(e) {
       if (!truth_(dept['Public Listings Enabled'])) return HtmlService.createHtmlOutput('Student access is not currently enabled for this department.');
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
-      t.signInUrl = portalUrl_(id, {view:'students'});
       t.settingsJson = json_(settings);
       return t.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport','width=device-width, initial-scale=1');
     }
@@ -162,8 +161,11 @@ function saveInternshipOpportunity(departmentId, data) {
 
 function getStudentOpportunities(departmentId) {
   const email = normalizeEmail_(Session.getActiveUser().getEmail());
-  if (!email || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
-    throw new Error('Access is limited to signed-in NBSS Google Workspace accounts. Open this page with your @nbss.edu account.');
+  if (!email) {
+    throw new Error('Google did not provide an email address. Sign in to your @nbss.edu Google account in this browser, then select Verify NBSS email.');
+  }
+  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    throw new Error('The signed-in account (' + email + ') is not an @nbss.edu account. Sign in with your NBSS Google account and try again.');
   }
   const dept = requireDepartment_(departmentId);
   if (!truth_(dept['Public Listings Enabled'])) throw new Error('Student access is not enabled.');
