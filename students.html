@@ -148,14 +148,22 @@
       color: var(--muted);
     }
 
-    .pay-highlight {
-      display: inline-block;
+    .top-benefits {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       margin-top: 12px;
-      padding: 6px 11px;
-      border-radius: 4px;
-      background: #e7f0ed;
+    }
+
+    .top-benefit {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 12px;
+      border: 1px solid #d5e2dd;
+      border-radius: 5px;
+      background: #edf3f1;
       color: var(--dark);
-      font-size: 1.05rem;
+      font-size: 0.92rem;
       font-weight: bold;
     }
 
@@ -669,23 +677,26 @@
         location.textContent = opportunity.location;
         header.appendChild(location);
 
-        const pay = document.createElement('span');
-        pay.className = 'pay-highlight';
-        pay.textContent = opportunity.compensation || 'Compensation not specified';
-        header.appendChild(pay);
+        // Display pay, housing, and meals as a consistent group of benefit boxes.
+        const benefits = document.createElement('div');
+        benefits.className = 'top-benefits';
 
-        // Keep housing and meal benefits alongside compensation at the top.
-        const benefits = [
+        const pay = document.createElement('span');
+        pay.className = 'top-benefit';
+        pay.textContent = opportunity.compensation || 'Compensation not specified';
+        benefits.appendChild(pay);
+
+        [
           opportunity.housing ? 'Housing provided' : '',
           opportunity.meals ? 'Meals provided' : ''
-        ].filter(Boolean);
-
-        benefits.forEach(value => {
-          const tag = document.createElement('span');
-          tag.className = 'tag';
-          tag.textContent = value;
-          header.appendChild(tag);
+        ].filter(Boolean).forEach(value => {
+          const item = document.createElement('span');
+          item.className = 'top-benefit';
+          item.textContent = value;
+          benefits.appendChild(item);
         });
+
+        header.appendChild(benefits);
 
         card.appendChild(header);
 
