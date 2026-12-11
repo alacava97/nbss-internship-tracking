@@ -457,7 +457,7 @@ function handleGoogleOAuthCallback_(request) {
       '<body style="font:16px/1.5 Arial,sans-serif;padding:24px">' +
       '<p>Google sign-in complete. This window will close automatically.</p>' +
       '<script>' +
-      'window.setTimeout(function(){ window.close(); }, 250);' +
+      'window.setTimeout(function(){ window.top.close(); window.close(); }, 250);' +
       '</script>' +
       '</body></html>'
     );
