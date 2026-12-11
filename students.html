@@ -247,7 +247,7 @@
     const settings = <?!= settingsJson ?>;
     const initialAuthTicket = <?= JSON.stringify(authTicket) ?>;
 
-    // Persist the signed session token locally so reloads do not require another sign-in.
+    // Persist the signed session token locally for reloads and later visits.
     const sessionStorageKey = 'nbss_student_session_' + departmentId;
     let authTicket = initialAuthTicket || readSavedSession_();
     let portalData = null;
@@ -255,7 +255,6 @@
     // Shortcuts and initial page setup.
     const $ = id => document.getElementById(id);
 
-    // Read a previously saved session token, if browser storage is available.
     function readSavedSession_() {
       try {
         return localStorage.getItem(sessionStorageKey) || '';
@@ -264,23 +263,27 @@
       }
     }
 
-    // Save the signed token; the server remains responsible for validating it.
+    // Save and read back the token so storage failures are detected immediately.
     function saveSession_(ticket) {
       try {
         localStorage.setItem(sessionStorageKey, ticket);
+        return localStorage.getItem(sessionStorageKey) === ticket;
       } catch (error) {
-        status('access-status', 'Your browser blocked session storage. You may need to sign in again after refreshing.', 'error');
+        return false;
+      }
+    }
+
+    function clearSavedSession_() {
+      try {
+        localStorage.removeItem(sessionStorageKey);
+      } catch (error) {
+        // The in-memory session is still cleared if browser storage is blocked.
       }
     }
 
     // Clear the saved session and return to the sign-in panel.
     function signOut() {
-      try {
-        localStorage.removeItem(sessionStorageKey);
-      } catch (error) {
-        // Storage may be unavailable; clear the in-memory token regardless.
-      }
-
+      clearSavedSession_();
       authTicket = '';
       portalData = null;
       $('portal').classList.add('hidden');
@@ -295,13 +298,12 @@
       settings['Student Page Intro'] ||
       'Sign in with your NBSS Google Workspace account to browse current opportunities.';
 
-    // Displays a message beneath the sign-in button.
     function status(id, message, type = '') {
       $(id).textContent = message;
       $(id).className = 'status ' + type;
     }
 
-    // Wraps google.script.run in a Promise so server calls can use then/catch.
+    // Wrap Apps Script server calls in Promises.
     function call(functionName, ...args) {
       return new Promise((resolve, reject) => {
         google.script.run
@@ -312,35 +314,27 @@
       });
     }
 
-    // Opens a separate popup for Google's account selection and authorization.
     let authWindow = null;
+    let activeFlowId = '';
+    let authPollTimer = null;
 
     $('google-signin').addEventListener('click', startGoogleSignIn);
+    $('sign-out').addEventListener('click', signOut);
 
-    // Receives the one-time authentication ticket from the OAuth popup.
-    // The ticket format is checked here and its validity is checked by the server.
-    window.addEventListener('message', event => {
-      if (!authWindow) return;
+    // Create a random ID used to match the popup result to this browser tab.
+    function createFlowId_() {
+      const bytes = new Uint8Array(24);
+      window.crypto.getRandomValues(bytes);
 
-      const message = event.data || {};
+      return Array.from(bytes)
+        .map(value => value.toString(16).padStart(2, '0'))
+        .join('');
+    }
 
-      if (
-        message.type !== 'NBSS_OAUTH_COMPLETE' ||
-        typeof message.ticket !== 'string' ||
-        !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(message.ticket)
-      ) {
-        return;
-      }
-
-      authTicket = message.ticket;
-      saveSession_(authTicket);
-      authWindow = null;
-
-      loadStudentPortal();
-    });
-
-    // Starts the OAuth flow. A popup is opened immediately to avoid popup blockers.
+    // Open the Google sign-in popup and start polling the server for its result.
     function startGoogleSignIn() {
+      if (authPollTimer) window.clearTimeout(authPollTimer);
+
       status('access-status', 'Opening Google sign-in…');
 
       authWindow = window.open(
@@ -358,53 +352,135 @@
         return;
       }
 
-      google.script.run
-        .withSuccessHandler(url => {
-          authWindow.location.href = url;
-        })
-        .withFailureHandler(error => {
-          if (authWindow) authWindow.close();
+      activeFlowId = createFlowId_();
+      const flowId = activeFlowId;
 
+      call('getGoogleAuthorizationUrl', departmentId, flowId)
+        .then(url => {
+          if (!authWindow || authWindow.closed) {
+            throw new Error('The Google sign-in window was closed before sign-in started.');
+          }
+
+          authWindow.location.href = url;
+          pollForOAuthResult_(flowId, 0);
+        })
+        .catch(error => {
+          if (authWindow && !authWindow.closed) authWindow.close();
           authWindow = null;
+          activeFlowId = '';
 
           status(
             'access-status',
             error.message || 'Unable to start Google sign-in.',
             'error'
           );
-        })
-        .getGoogleAuthorizationUrl(departmentId);
+        });
     }
 
-    // Requests the department's published opportunities using the authentication ticket.
-    // On success, hides the sign-in panel and displays the listings.
+    // Poll independently of window.opener so Google's security isolation cannot
+    // prevent the original portal page from receiving the completed sign-in.
+    function pollForOAuthResult_(flowId, attempt) {
+      if (flowId !== activeFlowId) return;
+
+      call('getStudentOAuthResult', flowId)
+        .then(ticket => {
+          if (ticket) {
+            if (authPollTimer) window.clearTimeout(authPollTimer);
+
+            if (authWindow && !authWindow.closed) authWindow.close();
+            authWindow = null;
+            activeFlowId = '';
+            authTicket = ticket;
+
+            const saved = saveSession_(ticket);
+            if (!saved) {
+              status(
+                'access-status',
+                'Sign-in succeeded, but this browser blocked saved sign-in. You may need to sign in again after leaving or refreshing this page.',
+                'error'
+              );
+            }
+
+            loadStudentPortal();
+            return;
+          }
+
+          if (attempt >= 300) {
+            authWindow = null;
+            activeFlowId = '';
+            status('access-status', 'Sign-in timed out. Please try again.', 'error');
+            return;
+          }
+
+          if (authWindow && authWindow.closed && attempt >= 10) {
+            authWindow = null;
+            activeFlowId = '';
+            status('access-status', 'The sign-in window closed before sign-in was completed.', 'error');
+            return;
+          }
+
+          authPollTimer = window.setTimeout(
+            () => pollForOAuthResult_(flowId, attempt + 1),
+            1000
+          );
+        })
+        .catch(error => {
+          if (attempt >= 300) {
+            authWindow = null;
+            activeFlowId = '';
+            status('access-status', error.message, 'error');
+            return;
+          }
+
+          authPollTimer = window.setTimeout(
+            () => pollForOAuthResult_(flowId, attempt + 1),
+            1500
+          );
+        });
+    }
+
+    // Validate the saved session with the server before displaying student data.
     function loadStudentPortal() {
       if (!authTicket) return;
 
-      // Save callback-provided tokens before validating them.
-      if (initialAuthTicket) saveSession_(authTicket);
+      if (initialAuthTicket) {
+        saveSession_(authTicket);
+
+        // Remove the ticket from the address bar after saving it locally.
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('authTicket');
+        window.history.replaceState({}, document.title, cleanUrl.toString());
+      }
 
       status('access-status', 'Verifying your NBSS account…');
 
       call('getStudentOpportunities', departmentId, authTicket)
         .then(data => {
           portalData = data;
-
           $('access').classList.add('hidden');
           $('portal').classList.remove('hidden');
           $('welcome').textContent = 'Signed in as ' + data.email;
-
           renderOpportunities();
         })
         .catch(error => {
+          portalData = null;
+          $('portal').classList.add('hidden');
+          $('access').classList.remove('hidden');
+
+          const invalidSession =
+            /sign-in has expired|not valid for this department|access is limited to verified/i
+              .test(error.message);
+
+          if (invalidSession) {
+            clearSavedSession_();
+            authTicket = '';
+          }
+
           status('access-status', error.message, 'error');
         });
     }
 
-    // Sign-out clears the browser's saved session.
-    $('sign-out').addEventListener('click', signOut);
-
-    // If a callback supplied a ticket, or one was saved earlier, validate it on load.
+    // Restore and validate the saved session when the page opens or refreshes.
     window.addEventListener('load', loadStudentPortal);
 
     // Re-render the opportunity cards whenever the search text changes.
