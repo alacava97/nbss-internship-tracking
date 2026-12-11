@@ -85,12 +85,19 @@ function webAppUrl_() {
 
 function canonicalWebAppUrl_(value) {
   const url = String(value || '').trim();
-  // Keep the exact deployed URL. Rewriting the Workspace URL form can make
-  // redirect_uri differ from the URI registered in the Google OAuth client.
-  if (!/^https:\/\/script\.google\.com\/(?:macros\/s\/|a\/macros\/[^/]+\/s\/)[^/?#]+\/exec\/?$/.test(url)) {
+
+  // Apps Script may return a Workspace-scoped URL containing an account
+  // path segment. Never propagate that segment into generated links or
+  // OAuth redirect URIs. Use the standard deployment URL instead.
+  const match = url.match(
+    /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/exec\/?$/
+  );
+
+  if (!match) {
     throw new Error('Apps Script returned an unsupported web app URL: ' + (url || '(empty)'));
   }
-  return url.replace(/\/$/, '');
+
+  return 'https://script.google.com/macros/s/' + match[1] + '/exec';
 }
 
 function portalUrl_(departmentId, params) {
