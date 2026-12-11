@@ -526,14 +526,17 @@ function verifyStudentSessionToken_(token) {
   const received = String(token || '');
   let normalizedToken = received;
 
-  // Some Apps Script template/client paths can hand back a JSON-stringified
-  // token. Unwrap that representation before URL-wrapper decoding.
-  if (normalizedToken.startsWith('"')) {
+  // Apps Script/client serialization can add more than one JSON-string
+  // layer. Unwrap string layers, with a strict limit, before URL decoding.
+  let jsonLayersRemoved = 0;
+  while (normalizedToken.startsWith('"') && jsonLayersRemoved < 6) {
     try {
       const parsed = JSON.parse(normalizedToken);
-      if (typeof parsed === 'string') normalizedToken = parsed;
+      if (typeof parsed !== 'string' || parsed === normalizedToken) break;
+      normalizedToken = parsed;
+      jsonLayersRemoved++;
     } catch (error) {
-      // Leave malformed input unchanged so the format diagnostic can report it.
+      break;
     }
   }
 
