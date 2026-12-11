@@ -336,9 +336,10 @@ function handleGoogleOAuthCallback_(params) {
       '<p id="fallback"><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p>' +
       '<script>' +
       'const message={type:"NBSS_OAUTH_COMPLETE",ticket:' + json_(ticket) + '};' +
-      'if(window.opener){' +
-      '  window.opener.postMessage(message,"*");' +
-      '  window.close();' +
+      'const openerWindow=window.top.opener;' +
+      'if(openerWindow){' +
+      '  openerWindow.postMessage(message,"*");' +
+      '  window.top.close();' +
       '}else{' +
       '  window.location.replace(' + json_(destination) + ');' +
       '}' +
