@@ -22,7 +22,7 @@ No Sheets add-on, Marketplace deployment, separate department spreadsheet, or se
    - Execute as: Me (the spreadsheet owner/deployment owner).
    - Who has access: Anyone. Provider forms remain public; student listings are protected separately by Google OAuth.
 8. In Apps Script → Project Settings → Script Properties, add `NBSS_GOOGLE_OAUTH_CLIENT_ID` and `NBSS_GOOGLE_OAUTH_CLIENT_SECRET` from a Google Cloud OAuth 2.0 client of type **Web application**. The client must belong to the Cloud project associated with this Apps Script project.
-9. In Apps Script, run `getGoogleOAuthRedirectUri` and copy the exact URL printed in the execution log. Add that exact URL to the OAuth client's **Authorized redirect URIs**. This app uses the deployed web app `/exec` URL as its OAuth callback; it does not use `/usercallback` or authorized JavaScript origins.
+9. In Apps Script, run `getGoogleOAuthRedirectUri` and copy the exact URL printed in the execution log. Add that exact URL to the OAuth client's **Authorized redirect URIs**. This app uses the exact deployed web app `/exec` URL as its OAuth callback; it does not use `/usercallback` or authorized JavaScript origins. The callback is detected from Google's `code` or `error` response parameters, and the popup returns the verified session ticket to the original portal window.
 10. Return to the spreadsheet and run Internship Tracker → Initialize / repair database to populate the department URL columns. Run it again after creating a different deployment URL to refresh them.
 
 ## Department configuration
