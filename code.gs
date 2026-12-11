@@ -556,8 +556,216 @@ function getStudentOpportunities(departmentId, authTicket) {
       car: String(r['Car Requirement'] || ''),
       compensation: truth_(r['Unpaid Internship'])
         ? 'Unpaid'
-        : (r['Compensation Amount (USD)']
-          ? Number(r['Compensation Amount (USD)']).toLocaleString() + ' ' + String(r['Compensation Frequency'] || '')
+        : (r['Compensation Amount (USD)'] !== '' && r['Compensation Amount (USD)'] != null
+          ? '
+      overtime: truth_(r['Overtime Available']),
+      deadline: formatDate_(r['Application Deadline']),
+      description: String(r['Internship Description'] || ''),
+      contactName: String(r['Provider Contact Name'] || ''),
+      contactEmail: String(r['Provider Contact Email'] || ''),
+      documents: showDocuments ? String(r['Supporting Documents'] || '') : ''
+    }));
+  return {
+    email: email,
+    opportunities: opportunities
+  };
+}
+
+// Load an opportunity for the provider form's secure edit-link workflow.
+function getOpportunityByToken_(departmentId, token) {
+  const row = getRows_('Internships').find(record =>
+    String(record['Edit Token']) === token &&
+    normalizeId_(record['Department ID']) === normalizeId_(departmentId)
+  );
+  if (!row) return null;
+  return {
+    edit_token: token,
+    provider: row['Opportunity Provider'],
+    location: row.Location,
+    start_date: formatDate_(row['Start Date']),
+    duration: row.Duration,
+    duration_unit: row['Duration Unit'],
+    intern_count: row['Number of Interns'],
+    housing_provided: truth_(row['Housing Provided']),
+    meals_provided: truth_(row['Meals Provided']),
+    car_requirement: row['Car Requirement'],
+    compensation_frequency: row['Compensation Frequency'],
+    compensation_amount: row['Compensation Amount (USD)'],
+    unpaid: truth_(row['Unpaid Internship']),
+    overtime_available: truth_(row['Overtime Available']),
+    application_deadline: formatDate_(row['Application Deadline']),
+    contact_name: row['Provider Contact Name'],
+    contact_email: row['Provider Contact Email'],
+    description: row['Internship Description'],
+    supporting_documents: row['Supporting Documents']
+  };
+}
+
+// Department lookup and validation helpers.
+function getDepartment_(id) {
+  return getRows_('Departments').find(department =>
+    normalizeId_(department['Department ID']) === normalizeId_(id)
+  ) || null;
+}
+function requireDepartment_(id) {
+  const department = getDepartment_(id);
+
+  if (!department || !truth_(department.Active)) {
+    throw new Error('This department portal is unavailable.');
+  }
+
+  return department;
+}
+function departmentSettings_(d) {
+  const n = String(d['Department Name'] || 'Department');
+  return {
+    'School Name': 'North Bennet Street School',
+    'Department Name': n,
+    'Application Title': d['Application Title'] || n + ' Internship Opportunities',
+    'Submission Page Intro': d['Submission Page Intro'] || 'Submit an internship opportunity for this department.',
+    'Student Page Title': d['Student Page Title'] || n + ' Internship Opportunities',
+    'Student Page Intro': d['Student Page Intro'] || 'Enter your NBSS email address to browse published opportunities.',
+    'Contact Email': d['Contact Email'] || ''
+  };
+}
+// Return the department's supporting-document folder, creating and recording it if needed.
+function departmentFolder_(d) {
+  let id = String(d['Supporting Documents Folder ID'] || '');
+  if (id) return DriveApp.getFolderById(id);
+  const folder = DriveApp.createFolder('NBSS Internship Documents - ' + d['Department Name']);
+  const sh = db_().getSheetByName('Departments');
+  const rows = sh.getDataRange().getValues();
+  const ix = rows[0].indexOf('Department ID');
+  const fx = rows[0].indexOf('Supporting Documents Folder ID');
+  for (let i = 1; i < rows.length; i++) {
+    if (normalizeId_(rows[i][ix]) === normalizeId_(d['Department ID'])) {
+      sh.getRange(i + 1, fx + 1).setValue(folder.getId());
+      break;
+    }
+  }
+  return folder;
+}
+// Open the configured central spreadsheet.
+function db_() {
+  const id = PropertiesService.getScriptProperties().getProperty(DB_PROPERTY);
+
+  if (!id) {
+    throw new Error(
+      'The database is not initialized. Open the bound spreadsheet and run initializeCentralDatabase.'
+    );
+  }
+
+  return SpreadsheetApp.openById(id);
+}
+// Read a database tab as an array of objects keyed by its header row.
+function getRows_(name) {
+  const sh = db_().getSheetByName(name);
+  if (!sh) throw new Error('Missing database tab: ' + name);
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  const h = values[0];
+  return values
+    .slice(1)
+    .filter(row => row.some(value => value !== '' && value !== null))
+    .map(row =>
+      Object.fromEntries(
+        h.map((header, index) => {
+          const value = row[index];
+
+          // Apps Script cannot return Date objects through google.script.run.
+          // Convert dates to strings before records are sent to the browser.
+          return [
+            header,
+            value instanceof Date ? formatDate_(value) : value
+          ];
+        })
+      )
+    );
+}
+// Ensure a database tab exists and contains every required header.
+function ensureSheet_(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  const existing = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];
+  headers.forEach(h => {
+    if (!existing.includes(h)) {
+      sh.getRange(1, sh.getLastColumn() + 1).setValue(h);
+      existing.push(h);
+    }
+  });
+  if (sh.getLastRow() === 0) sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sh.setFrozenRows(1);
+  return sh;
+}
+function headers_(sh) {
+  return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+}
+// Add the initial Piano Technology department, or normalize existing application titles.
+function seedDepartment_(ss) {
+  const sh = ss.getSheetByName('Departments');
+  if (sh.getLastRow() > 1) {
+    const headers = headers_(sh);
+    const titleCol = headers.indexOf('Application Title') + 1;
+    const rows = sh.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const current = String(rows[i][titleCol - 1] || '').trim();
+      if (!current || current === 'Piano Technology Internship Opportunity' || /^update internship/i.test(current)) {
+        sh.getRange(i + 1, titleCol).setValue('Submit an Internship Opportunity');
+      }
+    }
+    return;
+  }
+  sh.appendRow(['piano-technology', 'Piano Technology', true, 'Submit an Internship Opportunity',
+    'Submit an internship opportunity for Piano Technology students.', 'Piano Technology Internship Opportunities',
+    'Sign in with your NBSS Google account to browse opportunities.', '', true, false, '', '', '']);
+}
+// Apply consistent header formatting and column sizing to database tabs.
+function formatDatabase_(ss) {
+  Object.keys(SHEETS).forEach(n => {
+    const sh = ss.getSheetByName(n);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, sh.getLastColumn()).setFontWeight('bold').setWrap(true);
+    sh.autoResizeColumns(1, Math.min(sh.getLastColumn(), 12));
+  });
+}
+// Shared normalization, validation, serialization, and output-safety helpers.
+function normalizeId_(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+function normalizeEmail_(value) {
+  return String(value || '').trim().toLowerCase();
+}
+function validEmail_(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+}
+function truth_(v) {
+  return v === true || String(v).toLowerCase() === 'true' || String(v).toLowerCase() === 'yes' || String(v) === '1';
+}
+function safeCell_(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^[=+@-]/.test(s) ? "'" + s : s;
+}
+function json_(v) {
+  return JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}
+function formatDate_(v) {
+  if (!v) return '';
+  const d = v instanceof Date ? v : new Date(v);
+  return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+function escapeHtml_(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+ + Number(r['Compensation Amount (USD)']).toLocaleString('en-US', { maximumFractionDigits: 2 }) +
+            ({
+              hourly: '/hr',
+              weekly: '/wk',
+              lump_sum: '/total'
+            }[String(r['Compensation Frequency'] || '').toLowerCase()] || '')
           : 'Not specified'),
       overtime: truth_(r['Overtime Available']),
       deadline: formatDate_(r['Application Deadline']),
