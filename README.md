@@ -18,11 +18,12 @@ No Sheets add-on, Marketplace deployment, separate department spreadsheet, or se
 4. Replace the manifest in Project Settings with `appsscript.json` (enable "Show appsscript.json manifest file in editor" first).
 5. Save, return to the spreadsheet, reload it, and choose Internship Tracker → Initialize / repair database. Approve the requested spreadsheet, Drive, and external-request permissions.
 6. The initializer creates the database tabs and seeds Piano Technology as the first department. Add other departments in the Departments tab.
-7. In Apps Script → Project Settings → Script Properties, add `NBSS_GOOGLE_OAUTH_CLIENT_ID` with the OAuth 2.0 Web application client ID from the Google Cloud project connected to this Apps Script project. Add the Apps Script web app origin to the OAuth client's authorized JavaScript origins if required.
-8. Deploy → New deployment → Web app:
+7. Deploy → New deployment → Web app:
    - Execute as: Me (the spreadsheet owner/deployment owner).
-   - Who has access: Anyone. The student page requires Google OAuth sign-in and verifies the ID token with Google, including the token audience, verified email, and `nbss.edu` hosted domain. Students must use their NBSS Google Workspace account. Provider forms are public.
-9. Return to the spreadsheet and run Initialize / repair database once after deployment to populate the department URL columns. Run it again after creating a different deployment URL to refresh them.
+   - Who has access: Anyone. Provider forms remain public; student listings are protected separately by Google OAuth.
+8. In Apps Script → Project Settings → Script Properties, add `NBSS_GOOGLE_OAUTH_CLIENT_ID` and `NBSS_GOOGLE_OAUTH_CLIENT_SECRET` from a Google Cloud OAuth 2.0 client of type **Web application**. The client must belong to the Cloud project associated with this Apps Script project.
+9. In Apps Script, run `getGoogleOAuthRedirectUri` and copy the exact URL printed in the execution log. Add that exact URL to the OAuth client's **Authorized redirect URIs**. This app uses the deployed web app `/exec` URL as its OAuth callback; it does not use `/usercallback` or authorized JavaScript origins.
+10. Return to the spreadsheet and run Internship Tracker → Initialize / repair database to populate the department URL columns. Run it again after creating a different deployment URL to refresh them.
 
 ## Department configuration
 
