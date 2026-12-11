@@ -40,7 +40,9 @@ function authorizeCentralSpreadsheetAccess() {
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
-    if (String(p.oauth || '') === 'callback') {
+    // Google returns code/state (or error/state) to the registered /exec URL.
+    // Do not depend on a custom query parameter: Google does not add one.
+    if (p.code || p.error) {
       return handleGoogleOAuthCallback_(p);
     }
     const id = normalizeId_(p.department || '');
@@ -83,11 +85,12 @@ function webAppUrl_() {
 
 function canonicalWebAppUrl_(value) {
   const url = String(value || '').trim();
-  const match = url.match(/^https:\/\/script\.google\.com\/(?:macros\/s\/|a\/macros\/[^/]+\/s\/)([^/?#]+)\/exec\/?(?:[?#].*)?$/);
-  if (!match) {
+  // Keep the exact deployed URL. Rewriting the Workspace URL form can make
+  // redirect_uri differ from the URI registered in the Google OAuth client.
+  if (!/^https:\/\/script\.google\.com\/(?:macros\/s\/|a\/macros\/[^/]+\/s\/)[^/?#]+\/exec\/?$/.test(url)) {
     throw new Error('Apps Script returned an unsupported web app URL: ' + (url || '(empty)'));
   }
-  return 'https://script.google.com/macros/s/' + match[1] + '/exec';
+  return url.replace(/\/$/, '');
 }
 
 function portalUrl_(departmentId, params) {
@@ -330,8 +333,16 @@ function handleGoogleOAuthCallback_(params) {
       '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in complete</title></head>' +
       '<body style="font:16px/1.5 Arial,sans-serif;padding:24px">' +
       '<p>Google sign-in complete. Returning to the internship portal…</p>' +
-      '<script>window.location.replace(' + json_(destination) + ');</script>' +
-      '<p><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p>' +
+      '<p id="fallback"><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p>' +
+      '<script>' +
+      'const message={type:"NBSS_OAUTH_COMPLETE",ticket:' + json_(ticket) + '};' +
+      'if(window.opener){' +
+      '  window.opener.postMessage(message,"*");' +
+      '  window.close();' +
+      '}else{' +
+      '  window.location.replace(' + json_(destination) + ');' +
+      '}' +
+      '</script>' +
       '</body></html>'
     );
   } catch (error) {
