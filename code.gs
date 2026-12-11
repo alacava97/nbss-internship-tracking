@@ -54,7 +54,8 @@ function decodeStudentSessionUrlParam_(value) {
   try {
     const encoded = parameter.slice(3);
     const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/');
-    const bytes = Utilities.base64Decode(normalized);
+    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+    const bytes = Utilities.base64Decode(padded);
     return Utilities.newBlob(bytes).getDataAsString('UTF-8');
   } catch (error) {
     return '';
@@ -520,7 +521,9 @@ function createStudentSessionToken_(email, departmentId) {
 
 // Verify the token signature, expiry, and required session fields.
 function verifyStudentSessionToken_(token) {
-  const value = String(token || '');
+  // Accept either the signed token itself or its URL-safe v1_ wrapper.
+  // Decode here as well as in doGet so every validation path is covered.
+  const value = decodeStudentSessionUrlParam_(token);
 
   if (!value) {
     throw new Error('The session token was not received by the server.');
