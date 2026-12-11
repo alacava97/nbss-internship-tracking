@@ -557,7 +557,12 @@ function getStudentOpportunities(departmentId, authTicket) {
       compensation: truth_(r['Unpaid Internship'])
         ? 'Unpaid'
         : (r['Compensation Amount (USD)'] !== '' && r['Compensation Amount (USD)'] != null
-          ? '
+          ? '$' + Number(r['Compensation Amount (USD)']).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ({
+              hourly: '/hr',
+              weekly: '/wk',
+              lump_sum: '/total'
+            }[String(r['Compensation Frequency'] || '').toLowerCase()] || '')
+          : 'Not specified'),
       deadline: formatDate_(r['Application Deadline']),
       description: String(r['Internship Description'] || ''),
       contactName: String(r['Provider Contact Name'] || ''),
