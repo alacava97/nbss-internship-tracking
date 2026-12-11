@@ -25,19 +25,6 @@ function initializeCentralDatabase() {
   return ss.getUrl();
 }
 
-function authorizeOAuthCallbackScope() {
-  const token = ScriptApp.newStateToken()
-    .withMethod('authCallback')
-    .withTimeout(60)
-    .createToken();
-
-  if (!token) {
-    throw new Error('Apps Script did not create an OAuth callback state token.');
-  }
-
-  Logger.log('OAuth callback authorization is available.');
-}
-
 function authorizeCentralSpreadsheetAccess() {
   const spreadsheetId = PropertiesService
     .getScriptProperties()
@@ -54,6 +41,9 @@ function authorizeCentralSpreadsheetAccess() {
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
+    if (String(p.oauth || '') === 'callback') {
+      return handleGoogleOAuthCallback_(p);
+    }
     const id = normalizeId_(p.department || '');
     const dept = getDepartment_(id);
     if (!dept || !truth_(dept.Active)) return HtmlService.createHtmlOutput('This department portal is unavailable. Contact the department for the correct link.');
@@ -188,97 +178,156 @@ function saveInternshipOpportunity(departmentId, data) {
 
 function getGoogleAuthorizationUrl(departmentId) {
   requireDepartment_(departmentId);
+
   const properties = PropertiesService.getScriptProperties();
   const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
-  const clientSecret = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET');
-  if (!clientId || !clientSecret) {
+  if (!clientId || !properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET')) {
     throw new Error('Google sign-in is not configured. The administrator must add the OAuth client ID and client secret in Script Properties.');
   }
 
-  const serviceKey = Utilities.getUuid().replace(/-/g, '');
-  const service = googleStudentOAuthService_(serviceKey, clientId, clientSecret);
-  return service.getAuthorizationUrl({
-    departmentId: normalizeId_(departmentId),
-    serviceKey: serviceKey
-  });
-}
-
-function googleStudentOAuthService_(serviceKey, clientId, clientSecret) {
-  return OAuth2.createService('NBSSStudent_' + serviceKey)
-    .setAuthorizationBaseUrl('https://accounts.google.com/o/oauth2/v2/auth')
-    .setTokenUrl('https://oauth2.googleapis.com/token')
-    .setClientId(clientId)
-    .setClientSecret(clientSecret)
-    .setCallbackFunction('authCallback')
-    .setPropertyStore(PropertiesService.getScriptProperties())
-    .setScope('openid email')
-    .setParam('prompt', 'select_account')
-    .setParam('access_type', 'online');
-}
-
-function authCallback(request) {
-  const params = request && request.parameter ? request.parameter : {};
-  const departmentId = normalizeId_(params.departmentId || '');
-  const serviceKey = String(params.serviceKey || '');
-  if (!departmentId || !/^[a-f0-9]{32}$/.test(serviceKey)) {
-    return HtmlService.createHtmlOutput('The Google sign-in request is invalid. Close this tab and try again.');
-  }
-
-  const properties = PropertiesService.getScriptProperties();
-  const service = googleStudentOAuthService_(
-    serviceKey,
-    properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID'),
-    properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET')
+  const state = Utilities.getUuid().replace(/-/g, '') +
+    Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put(
+    'nbss_google_oauth_state_' + state,
+    JSON.stringify({
+      departmentId: normalizeId_(departmentId),
+      createdAt: Date.now()
+    }),
+    600
   );
 
-  try {
-    if (!service.handleCallback(request)) {
-      service.reset();
-      return HtmlService.createHtmlOutput('Google sign-in was cancelled or denied. Close this window and try again.');
-    }
+  const redirectUri = webAppUrl_();
+  const params = {
+    client_id: clientId,
+    response_type: 'code',
+    redirect_uri: redirectUri,
+    scope: 'openid email',
+    state: state,
+    prompt: 'select_account',
+    access_type: 'online'
+  };
 
-    const response = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: { Authorization: 'Bearer ' + service.getAccessToken() },
+  return 'https://accounts.google.com/o/oauth2/v2/auth?' +
+    Object.keys(params).map(key =>
+      encodeURIComponent(key) + '=' + encodeURIComponent(params[key])
+    ).join('&');
+}
+
+function getGoogleOAuthRedirectUri() {
+  const redirectUri = webAppUrl_();
+  Logger.log('Authorized redirect URI: ' + redirectUri);
+  return redirectUri;
+}
+
+function handleGoogleOAuthCallback_(params) {
+  if (params.error) {
+    return oauthErrorPage_('Google sign-in was cancelled or denied: ' + params.error);
+  }
+
+  const state = String(params.state || '');
+  if (!/^[a-f0-9]{64}$/.test(state)) {
+    return oauthErrorPage_('The Google sign-in response is invalid or has expired. Close this window and try again.');
+  }
+
+  const cache = CacheService.getScriptCache();
+  const stateKey = 'nbss_google_oauth_state_' + state;
+  const storedState = cache.get(stateKey);
+  cache.remove(stateKey);
+
+  if (!storedState) {
+    return oauthErrorPage_('The Google sign-in session expired or was already used. Close this window and try again.');
+  }
+
+  let session;
+  try {
+    session = JSON.parse(storedState);
+  } catch (error) {
+    return oauthErrorPage_('The Google sign-in session could not be read. Please try again.');
+  }
+
+  const departmentId = normalizeId_(session.departmentId || '');
+  if (!departmentId || !params.code) {
+    return oauthErrorPage_('Google did not return an authorization code. Close this window and try again.');
+  }
+
+  try {
+    requireDepartment_(departmentId);
+
+    const properties = PropertiesService.getScriptProperties();
+    const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
+    const clientSecret = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET');
+    const redirectUri = webAppUrl_();
+
+    const tokenResponse = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+      method: 'post',
+      contentType: 'application/x-www-form-urlencoded',
+      payload: {
+        code: String(params.code),
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code'
+      },
       muteHttpExceptions: true
     });
-    if (response.getResponseCode() !== 200) {
-      throw new Error('Google could not verify the signed-in account.');
+
+    const tokenStatus = tokenResponse.getResponseCode();
+    const tokenData = JSON.parse(tokenResponse.getContentText() || '{}');
+    if (tokenStatus !== 200 || !tokenData.access_token) {
+      const reason = tokenData.error_description || tokenData.error || 'Google did not issue an access token.';
+      throw new Error('Token exchange failed (' + tokenStatus + '): ' + reason);
     }
 
-    const profile = JSON.parse(response.getContentText());
+    const profileResponse = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: 'Bearer ' + tokenData.access_token },
+      muteHttpExceptions: true
+    });
+
+    if (profileResponse.getResponseCode() !== 200) {
+      throw new Error('Google could not verify the signed-in account (' + profileResponse.getResponseCode() + ').');
+    }
+
+    const profile = JSON.parse(profileResponse.getContentText() || '{}');
     const email = normalizeEmail_(profile.email);
     if (profile.email_verified !== true || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
-      service.reset();
-      return HtmlService.createHtmlOutput('Access is limited to verified @nbss.edu Google accounts. Close this tab and sign in with your NBSS account.');
+      return oauthErrorPage_('Access is limited to verified @nbss.edu Google accounts. Close this window and sign in with your NBSS account.');
     }
 
-    const ticket = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-    CacheService.getScriptCache().put(
+    const ticket = Utilities.getUuid().replace(/-/g, '') +
+      Utilities.getUuid().replace(/-/g, '');
+    cache.put(
       'nbss_student_auth_' + ticket,
       JSON.stringify({ email: email, departmentId: departmentId }),
       21600
     );
-    service.reset();
 
-    const destination = portalUrl_(departmentId, { view: 'students', authTicket: ticket });
+    const destination = portalUrl_(departmentId, {
+      view: 'students',
+      authTicket: ticket
+    });
+
     return HtmlService.createHtmlOutput(
       '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in complete</title></head>' +
-      '<body><p>Google sign-in complete. Returning to the internship portal…</p>' +
-      '<script>window.top.location.replace(' + json_(destination) + ');</script>' +
-      '<p><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p></body></html>'
-    );
-  } catch (err) {
-    try { service.reset(); } catch (resetError) {}
-    const details = err && (err.stack || err.message) ? (err.stack || err.message) : String(err);
-    return HtmlService.createHtmlOutput(
-      '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in error</title></head>' +
-      '<body style="font:14px/1.5 Arial,sans-serif;padding:24px;max-width:760px;margin:auto">' +
-      '<h2>Google sign-in could not be completed</h2>' +
-      '<p>Copy this error information and send it to the administrator:</p>' +
-      '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + escapeHtml_(details) + '</pre>' +
+      '<body style="font:16px/1.5 Arial,sans-serif;padding:24px">' +
+      '<p>Google sign-in complete. Returning to the internship portal…</p>' +
+      '<script>window.location.replace(' + json_(destination) + ');</script>' +
+      '<p><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p>' +
       '</body></html>'
     );
+  } catch (error) {
+    return oauthErrorPage_(error && error.message ? error.message : String(error));
   }
+}
+
+function oauthErrorPage_(message) {
+  return HtmlService.createHtmlOutput(
+    '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in error</title></head>' +
+    '<body style="font:14px/1.5 Arial,sans-serif;padding:24px;max-width:760px;margin:auto">' +
+    '<h2>Google sign-in could not be completed</h2>' +
+    '<p>' + escapeHtml_(message) + '</p>' +
+    '<p>Close this window and try signing in again. If the problem continues, send this message to the administrator.</p>' +
+    '</body></html>'
+  );
 }
 
 function getStudentOpportunities(departmentId, authTicket) {
