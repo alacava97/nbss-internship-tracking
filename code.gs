@@ -535,14 +535,28 @@ function verifyStudentSessionToken_(token) {
   }
 
   const parts = value.split('.');
-  if (parts.length !== 2 ||
-      !/^[A-Za-z0-9_-]+$/.test(parts[0]) ||
-      !/^[A-Za-z0-9_-]+$/.test(parts[1])) {
+  const payloadValid = parts.length === 2 &&
+    /^[A-Za-z0-9_-]+$/.test(parts[0]);
+  const signatureValid = parts.length === 2 &&
+    /^[A-Za-z0-9_-]+$/.test(parts[1]);
+
+  if (!payloadValid || !signatureValid) {
+    const invalidCodes = text => Array.from(text)
+      .filter(character => !/[A-Za-z0-9_-]/.test(character))
+      .map(character => character.charCodeAt(0))
+      .slice(0, 8)
+      .join(',');
+
     throw new Error(
       'The session token format is invalid (received length: ' +
       received.length + ', decoded length: ' + value.length +
       ', URL wrapper: ' + (received.startsWith('v1_') ? 'yes' : 'no') +
-      ', separator count: ' + (parts.length - 1) + ').'
+      ', separator count: ' + (parts.length - 1) +
+      ', payload length: ' + (parts[0] || '').length +
+      ', signature length: ' + (parts[1] || '').length +
+      ', invalid payload character codes: ' + invalidCodes(parts[0] || '') +
+      ', invalid signature character codes: ' + invalidCodes(parts[1] || '') +
+      ').'
     );
   }
 
