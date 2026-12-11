@@ -94,8 +94,10 @@ function canonicalWebAppUrl_(value) {
 
   // Normalize deployment URLs before using them in provider and student links.
   // OAuth callbacks use googleOAuthCallbackUrl_(), not this deployment URL.
+  // Apps Script can report the editor test deployment (/dev). OAuth and
+  // public portal links must use the stable deployed web app endpoint (/exec).
   const match = url.match(
-    /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/exec\/?$/
+    /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/(?:exec|dev)\/?$/
   );
 
   if (!match) {
