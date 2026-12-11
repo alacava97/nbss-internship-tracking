@@ -554,9 +554,7 @@ function verifyStudentSessionToken_(token) {
 
   if (!value) {
     throw new Error(
-      'The session token could not be decoded (received length: ' +
-      received.length + ', URL wrapper: ' +
-      (received.startsWith('v1_') ? 'yes' : 'no') + ').'
+      'Your sign-in has expired or could not be verified. Sign in again with your NBSS Google account.'
     );
   }
 
@@ -567,23 +565,8 @@ function verifyStudentSessionToken_(token) {
     /^[A-Za-z0-9_-]+$/.test(parts[1]);
 
   if (!payloadValid || !signatureValid) {
-    const invalidCodes = text => Array.from(text)
-      .filter(character => !/[A-Za-z0-9_-]/.test(character))
-      .map(character => character.charCodeAt(0))
-      .slice(0, 8)
-      .join(',');
-
     throw new Error(
-      'The session token format is invalid (received length: ' +
-      received.length + ', decoded length: ' + value.length +
-      ', JSON layers removed: ' + jsonLayersRemoved +
-      ', URL wrapper after normalization: ' + (beforeDecode.value.startsWith('v1_') ? 'yes' : 'no') +
-      ', separator count: ' + (parts.length - 1) +
-      ', payload length: ' + (parts[0] || '').length +
-      ', signature length: ' + (parts[1] || '').length +
-      ', invalid payload character codes: ' + invalidCodes(parts[0] || '') +
-      ', invalid signature character codes: ' + invalidCodes(parts[1] || '') +
-      ').'
+      'Your sign-in has expired or could not be verified. Sign in again with your NBSS Google account.'
     );
   }
 
