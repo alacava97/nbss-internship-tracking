@@ -618,7 +618,7 @@
 
       function displayDate(value) {
         if (!value) return 'Not specified';
-        const match = String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+        const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
         return match ? match[2] + '/' + match[3] + '/' + match[1] : value;
       }
 
@@ -730,8 +730,8 @@
         // Supporting documents appear as individual links when enabled.
         if (opportunity.documents) {
           const documents = addSection(card, 'Supporting documents', 'card-footer');
-          opportunity.documents.split(/\\r?\\n/).filter(Boolean).forEach(entry => {
-            const match = entry.match(/^(.*?):\\s*(https?:\\/\\/\\S+)$/);
+          opportunity.documents.split(/\r?\n/).filter(Boolean).forEach(entry => {
+            const match = entry.match(/^(.*?):\s*(https?:\/\/\S+)$/);
             const link = document.createElement('a');
             link.className = 'document-link';
             link.href = match ? match[2] : entry.trim();
