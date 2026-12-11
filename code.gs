@@ -25,6 +25,19 @@ function initializeCentralDatabase() {
   return ss.getUrl();
 }
 
+function authorizeCentralSpreadsheetAccess() {
+  const spreadsheetId = PropertiesService
+    .getScriptProperties()
+    .getProperty(DB_PROPERTY);
+
+  if (!spreadsheetId) {
+    throw new Error('The central spreadsheet ID is not configured. Run Initialize / repair database first.');
+  }
+
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  Logger.log('Connected to central spreadsheet: ' + spreadsheet.getName());
+}
+
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
