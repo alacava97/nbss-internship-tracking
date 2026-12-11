@@ -503,39 +503,55 @@ function createStudentSessionToken_(email, departmentId) {
 
 // Verify the token signature, expiry, and required session fields.
 function verifyStudentSessionToken_(token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) ||
+  const value = String(token || '');
+
+  if (!value) {
+    throw new Error('The session token was not received by the server.');
+  }
+
+  const parts = value.split('.');
+  if (parts.length !== 2 ||
+      !/^[A-Za-z0-9_-]+$/.test(parts[0]) ||
       !/^[A-Za-z0-9_-]+$/.test(parts[1])) {
-    return null;
+    throw new Error('The session token is incomplete or has an invalid format.');
   }
 
   const secret = PropertiesService.getScriptProperties()
     .getProperty('NBSS_STUDENT_SESSION_SECRET');
 
-  if (!secret) return null;
+  if (!secret) {
+    throw new Error('The student-session signing key is missing from Script Properties.');
+  }
 
   const expectedSignature = base64UrlEncode_(
     Utilities.computeHmacSha256Signature(parts[0], secret)
   );
 
-  if (parts[1] !== expectedSignature) return null;
+  if (parts[1] !== expectedSignature) {
+    throw new Error('The session signature does not match. The signing key may have changed, or the URL token may have been altered.');
+  }
+
+  let session;
 
   try {
-    const session = JSON.parse(
+    session = JSON.parse(
       Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0]))
         .getDataAsString('UTF-8')
     );
-
-    if (!session.email || !session.departmentId ||
-        !Number.isFinite(Number(session.expiresAt)) ||
-        Number(session.expiresAt) <= Date.now()) {
-      return null;
-    }
-
-    return session;
   } catch (error) {
-    return null;
+    throw new Error('The session token payload could not be decoded.');
   }
+
+  if (!session.email || !session.departmentId ||
+      !Number.isFinite(Number(session.expiresAt))) {
+    throw new Error('The session token is missing required account or department information.');
+  }
+
+  if (Number(session.expiresAt) <= Date.now()) {
+    throw new Error('The saved student session has expired. Sign in again with your NBSS Google account.');
+  }
+
+  return session;
 }
 
 // Encode strings or byte arrays as unpadded URL-safe Base64.
