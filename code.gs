@@ -16,7 +16,6 @@ function initializeCentralDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Open this Apps Script project from the new central spreadsheet using Extensions → Apps Script.');
   PropertiesService.getScriptProperties().setProperty(DB_PROPERTY, ss.getId());
-  ['Students','StudentDepartments','Applications','LoginCodes'].forEach(name => { const obsolete = ss.getSheetByName(name); if (obsolete) ss.deleteSheet(obsolete); });
   Object.keys(SHEETS).forEach(name => ensureSheet_(ss, name, SHEETS[name]));
   seedDepartment_(ss);
   refreshDepartmentUrls_(ss);
@@ -73,11 +72,13 @@ function doGet(e) {
 }
 
 function webAppUrl_() {
-  const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
-  if (saved) return canonicalWebAppUrl_(saved);
   const deployed = ScriptApp.getService().getUrl();
   if (deployed) return canonicalWebAppUrl_(deployed);
-  throw new Error('The web app URL is unavailable. Set the NBSS_WEB_APP_URL script property to the active web app URL.');
+
+  const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
+  if (saved) return canonicalWebAppUrl_(saved);
+
+  throw new Error('The web app URL is unavailable. Deploy the project as a web app or set the NBSS_WEB_APP_URL script property.');
 }
 
 function canonicalWebAppUrl_(value) {
@@ -122,7 +123,17 @@ function saveInternshipOpportunity(departmentId, data) {
     if (data[k] == null || String(data[k]).trim() === '') throw new Error('Please complete all required fields.');
   });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.contact_email))) throw new Error('Enter a valid contact email.');
-  if (!data.unpaid && (!data.compensation_frequency || data.compensation_amount === '' || data.compensation_amount == null)) throw new Error('Enter compensation details or select Unpaid internship.');
+  if (!['days', 'weeks', 'months'].includes(String(data.duration_unit))) throw new Error('Select a valid internship duration unit.');
+  if (!Number.isInteger(Number(data.duration)) || Number(data.duration) < 1) throw new Error('Enter a valid internship duration.');
+  if (!Number.isInteger(Number(data.intern_count)) || Number(data.intern_count) < 1) throw new Error('Enter a valid number of interns.');
+  if (!['not_required', 'recommended', 'required'].includes(String(data.car_requirement))) throw new Error('Select a valid car requirement.');
+  if (!data.unpaid) {
+    if (!['hourly', 'weekly', 'lump_sum'].includes(String(data.compensation_frequency))) throw new Error('Select a valid compensation period.');
+    if (data.compensation_amount === '' || data.compensation_amount == null ||
+        !Number.isFinite(Number(data.compensation_amount)) || Number(data.compensation_amount) < 0) {
+      throw new Error('Enter a valid compensation amount or select Unpaid internship.');
+    }
+  }
   const sh = db_().getSheetByName('Internships');
   const headers = headers_(sh);
   const rows = sh.getDataRange().getValues();
@@ -148,9 +159,16 @@ function saveInternshipOpportunity(departmentId, data) {
   });
   const val = v => safeCell_(v);
   const date = v => {
-    const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if(!m) throw new Error('Enter valid dates.');
-    return new Date(+m[1],+m[2]-1,+m[3],12);
+    const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) throw new Error('Enter valid dates.');
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    const parsed = new Date(year, month - 1, day, 12);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+      throw new Error('Enter valid dates.');
+    }
+    return parsed;
   };
   const record = {
     'Submitted At': rowNo ? old[ix['Submitted At']] : new Date(),
