@@ -25,9 +25,19 @@ function status(id,msg,type=''){ $(id).textContent=msg;$(id).className='status '
 function call(name,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||'Request failed.')))[name](...args));}
 $('google-signin').addEventListener('click',startGoogleSignIn);
 
+let authWindow=null;
+window.addEventListener('message',event=>{
+  if(!authWindow || event.source!==authWindow) return;
+  const message=event.data||{};
+  if(message.type!=='NBSS_OAUTH_COMPLETE' || typeof message.ticket!=='string') return;
+  authTicket=message.ticket;
+  authWindow=null;
+  loadStudentPortal();
+});
+
 function startGoogleSignIn() {
   status('access-status','Opening Google sign-in…');
-  const authWindow=window.open(
+  authWindow=window.open(
     'about:blank',
     'nbssGoogleSignIn',
     'popup=yes,width=520,height=680,left=200,top=100,resizable=yes,scrollbars=yes'
@@ -39,7 +49,8 @@ function startGoogleSignIn() {
   google.script.run
     .withSuccessHandler(url=>{authWindow.location.href=url;})
     .withFailureHandler(error=>{
-      authWindow.close();
+      if(authWindow) authWindow.close();
+      authWindow=null;
       status('access-status',error.message||'Unable to start Google sign-in.','error');
     })
     .getGoogleAuthorizationUrl(departmentId);
