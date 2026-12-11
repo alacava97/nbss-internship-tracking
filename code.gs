@@ -44,6 +44,23 @@ function authorizeCentralSpreadsheetAccess() {
   Logger.log('Connected to central spreadsheet: ' + spreadsheet.getName());
 }
 
+// Decode the URL-safe wrapper used for session tokens in the browser address bar.
+function decodeStudentSessionUrlParam_(value) {
+  const parameter = String(value || '');
+
+  // Accept legacy unwrapped tokens while new links use the v1_ wrapper.
+  if (!parameter.startsWith('v1_')) return parameter;
+
+  try {
+    const encoded = parameter.slice(3);
+    const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Utilities.base64Decode(normalized);
+    return Utilities.newBlob(bytes).getDataAsString('UTF-8');
+  } catch (error) {
+    return '';
+  }
+}
+
 // Route web requests to the OAuth callback, student portal, or provider submission form.
 function doGet(e) {
   try {
@@ -69,7 +86,7 @@ function doGet(e) {
       }
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
-      t.authTicket = String(p.authTicket || '');
+      t.authTicket = decodeStudentSessionUrlParam_(p.authTicket);
       t.settingsJson = json_(settings);
       return t.evaluate()
         .setTitle(settings['Student Page Title'])
