@@ -40,6 +40,11 @@ function authorizeCentralSpreadsheetAccess() {
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
+
+    // OAuth returns to the deployed web app, which executes as its owner.
+    // This avoids the Apps Script /usercallback endpoint, which requires
+    // the visitor to authorize the Apps Script project itself.
+    if (p.code || p.error) return handleGoogleOAuthCallback_(e);
     const id = normalizeId_(p.department || '');
     const dept = getDepartment_(id);
     if (!dept || !truth_(dept.Active)) return HtmlService.createHtmlOutput('This department portal is unavailable. Contact the department for the correct link.');
@@ -79,12 +84,9 @@ function webAppUrl_() {
 }
 
 function googleOAuthCallbackUrl_() {
-  const scriptId = ScriptApp.getScriptId();
-  if (!scriptId) throw new Error('The Apps Script project ID is unavailable.');
-
-  // Apps Script OAuth callbacks use the script ID and /usercallback endpoint.
-  // This is separate from the deployed web-app /exec URL.
-  return 'https://script.google.com/macros/d/' + scriptId + '/usercallback';
+  // Use the deployed web app endpoint. It executes as the deployment owner,
+  // so visitors do not need to authorize this Apps Script project.
+  return webAppUrl_();
 }
 
 function canonicalWebAppUrl_(value) {
@@ -219,11 +221,13 @@ function getGoogleAuthorizationUrl(departmentId) {
   }
 
   const redirectUri = googleOAuthCallbackUrl_();
-  const state = ScriptApp.newStateToken()
-    .withMethod('handleGoogleOAuthCallback_')
-    .withArgument('departmentId', normalizeId_(departmentId))
-    .withTimeout(600)
-    .createToken();
+  const state = Utilities.getUuid().replace(/-/g, '') +
+    Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put(
+    'nbss_oauth_state_' + state,
+    normalizeId_(departmentId),
+    600
+  );
 
   const params = {
     client_id: clientId,
@@ -249,16 +253,26 @@ function getGoogleOAuthRedirectUri() {
 
 function handleGoogleOAuthCallback_(request) {
   const params = request && request.parameter ? request.parameter : {};
+  const state = String(params.state || '');
+
+  if (!/^[a-f0-9]{64}$/.test(state)) {
+    return oauthErrorPage_('The Google sign-in response is invalid or has expired. Close this window and try again.');
+  }
+
+  const cache = CacheService.getScriptCache();
+  const departmentId = normalizeId_(cache.get('nbss_oauth_state_' + state) || '');
+  cache.remove('nbss_oauth_state_' + state);
+
+  if (!departmentId) {
+    return oauthErrorPage_('The Google sign-in request has expired or was already used. Close this window and try again.');
+  }
 
   if (params.error) {
     return oauthErrorPage_('Google sign-in was cancelled or denied: ' + params.error);
   }
 
-  // Apps Script validates and decodes its signed state token before invoking
-  // this callback. The department ID is carried inside that token.
-  const departmentId = normalizeId_(params.departmentId || '');
-  if (!departmentId || !params.code) {
-    return oauthErrorPage_('The Google sign-in response is invalid or has expired. Close this window and try again.');
+  if (!params.code) {
+    return oauthErrorPage_('Google did not return an authorization code. Close this window and try again.');
   }
 
   try {
@@ -306,7 +320,6 @@ function handleGoogleOAuthCallback_(request) {
 
     const ticket = Utilities.getUuid().replace(/-/g, '') +
       Utilities.getUuid().replace(/-/g, '');
-    const cache = CacheService.getScriptCache();
     cache.put(
       'nbss_student_auth_' + ticket,
       JSON.stringify({ email: email, departmentId: departmentId }),
