@@ -219,8 +219,13 @@
     <!-- This section is revealed only after the authentication ticket is accepted. -->
     <section id="portal" class="hidden">
       <div class="panel">
-        <h2>Internship opportunities</h2>
-        <p class="muted" id="welcome"></p>
+        <div class="topline">
+          <div>
+            <h2>Internship opportunities</h2>
+            <p class="muted" id="welcome"></p>
+          </div>
+          <button id="sign-out" class="secondary" type="button">Sign out</button>
+        </div>
         <p class="muted">
           Contact the provider directly using the information in each listing
           to learn more and apply.
@@ -242,12 +247,46 @@
     const settings = <?!= settingsJson ?>;
     const initialAuthTicket = <?= JSON.stringify(authTicket) ?>;
 
-    // The ticket is issued by the OAuth callback and validated again by the server.
-    let authTicket = initialAuthTicket;
+    // Persist the signed session token locally so reloads do not require another sign-in.
+    const sessionStorageKey = 'nbss_student_session_' + departmentId;
+    let authTicket = initialAuthTicket || readSavedSession_();
     let portalData = null;
 
     // Shortcuts and initial page setup.
     const $ = id => document.getElementById(id);
+
+    // Read a previously saved session token, if browser storage is available.
+    function readSavedSession_() {
+      try {
+        return localStorage.getItem(sessionStorageKey) || '';
+      } catch (error) {
+        return '';
+      }
+    }
+
+    // Save the signed token; the server remains responsible for validating it.
+    function saveSession_(ticket) {
+      try {
+        localStorage.setItem(sessionStorageKey, ticket);
+      } catch (error) {
+        status('access-status', 'Your browser blocked session storage. You may need to sign in again after refreshing.', 'error');
+      }
+    }
+
+    // Clear the saved session and return to the sign-in panel.
+    function signOut() {
+      try {
+        localStorage.removeItem(sessionStorageKey);
+      } catch (error) {
+        // Storage may be unavailable; clear the in-memory token regardless.
+      }
+
+      authTicket = '';
+      portalData = null;
+      $('portal').classList.add('hidden');
+      $('access').classList.remove('hidden');
+      status('access-status', 'You have signed out.');
+    }
 
     $('page-title').textContent =
       settings['Student Page Title'] || 'Internship Opportunities';
@@ -288,12 +327,13 @@
       if (
         message.type !== 'NBSS_OAUTH_COMPLETE' ||
         typeof message.ticket !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(message.ticket)
+        !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(message.ticket)
       ) {
         return;
       }
 
       authTicket = message.ticket;
+      saveSession_(authTicket);
       authWindow = null;
 
       loadStudentPortal();
@@ -341,6 +381,9 @@
     function loadStudentPortal() {
       if (!authTicket) return;
 
+      // Save callback-provided tokens before validating them.
+      if (initialAuthTicket) saveSession_(authTicket);
+
       status('access-status', 'Verifying your NBSS account…');
 
       call('getStudentOpportunities', departmentId, authTicket)
@@ -358,7 +401,10 @@
         });
     }
 
-    // If Apps Script supplied a ticket when rendering the page, validate it on load.
+    // Sign-out clears the browser's saved session.
+    $('sign-out').addEventListener('click', signOut);
+
+    // If a callback supplied a ticket, or one was saved earlier, validate it on load.
     window.addEventListener('load', loadStudentPortal);
 
     // Re-render the opportunity cards whenever the search text changes.
