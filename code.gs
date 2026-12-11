@@ -1,7 +1,6 @@
 const DB_PROPERTY = 'NBSS_CENTRAL_SPREADSHEET_ID';
 const WEB_APP_URL_PROPERTY = 'NBSS_WEB_APP_URL';
 const STUDENT_EMAIL_DOMAIN = '@nbss.edu';
-const STUDENT_OAUTH_CLIENT_ID_PROPERTY = 'NBSS_GOOGLE_OAUTH_CLIENT_ID';
 const SHEETS = {
   Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID','Provider Form URL','Student Portal URL'],
   Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Link','Publish to Students'],
@@ -38,7 +37,6 @@ function doGet(e) {
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
       t.settingsJson = json_(settings);
-      t.oauthClientId = oauthClientId_();
       return t.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport','width=device-width, initial-scale=1');
     }
     const token = String(p.token || '');
@@ -99,24 +97,6 @@ function refreshDepartmentUrls_(ss) {
   }
 }
 
-function oauthClientId_() {
-  return PropertiesService.getScriptProperties().getProperty(STUDENT_OAUTH_CLIENT_ID_PROPERTY) || '';
-}
-
-function verifyStudentIdToken_(idToken) {
-  const clientId = oauthClientId_();
-  if (!clientId) throw new Error('Student Google sign-in is not configured. Contact the internship tracker administrator.');
-  if (!idToken || typeof idToken !== 'string') throw new Error('Sign in with your NBSS Google account to continue.');
-  const response = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), {muteHttpExceptions:true});
-  if (response.getResponseCode() !== 200) throw new Error('Google sign-in could not be verified. Please sign in again.');
-  const identity = JSON.parse(response.getContentText());
-  const verified = identity.email_verified === true || String(identity.email_verified).toLowerCase() === 'true';
-  const email = normalizeEmail_(identity.email || '');
-  if (identity.aud !== clientId || identity.hd !== 'nbss.edu' || !verified || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
-    throw new Error('Use a verified NBSS Google Workspace account to view internship opportunities.');
-  }
-  return {email:email};
-}
 
 function saveInternshipOpportunity(departmentId, data) {
   const dept = requireDepartment_(departmentId);
@@ -179,9 +159,11 @@ function saveInternshipOpportunity(departmentId, data) {
   return {success:true,message:data.edit_token ? 'Your changes have been saved.' : 'Your submission has been recorded.'};
 }
 
-function getStudentOpportunities(departmentId, idToken) {
-  const identity = verifyStudentIdToken_(idToken);
-  const email = identity.email;
+function getStudentOpportunities(departmentId) {
+  const email = normalizeEmail_(Session.getActiveUser().getEmail());
+  if (!email || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    throw new Error('Access is limited to signed-in NBSS Google Workspace accounts. Open this page with your @nbss.edu account.');
+  }
   const dept = requireDepartment_(departmentId);
   if (!truth_(dept['Public Listings Enabled'])) throw new Error('Student access is not enabled.');
   const showDocuments = truth_(dept['Show Supporting Documents to Students']);
