@@ -125,18 +125,102 @@
 
     .card {
       margin: 0;
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid #cbd6d2;
+      border-radius: 8px;
+      box-shadow: 0 2px 7px rgba(38, 50, 56, 0.06);
+    }
+
+    .card-header {
+      padding: 20px 22px 16px;
+      border-top: 4px solid var(--brand);
+      background: #fbfcfa;
     }
 
     .card h2 {
-      margin: 0 0 4px;
+      margin: 0;
+      font-size: 1.35rem;
+    }
+
+    .card-location {
+      margin: 4px 0 0;
+      color: var(--muted);
+    }
+
+    .pay-highlight {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 6px 11px;
+      border-radius: 4px;
+      background: #e7f0ed;
+      color: var(--dark);
+      font-size: 1.05rem;
+      font-weight: bold;
+    }
+
+    .card-section {
+      padding: 16px 22px;
+      border-top: 1px solid var(--line);
+    }
+
+    .section-label {
+      margin: 0 0 10px;
+      color: var(--brand);
+      font-size: 0.76rem;
+      font-weight: bold;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .detail-item {
+      min-width: 0;
+    }
+
+    .detail-label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .detail-value {
+      display: block;
+      font-weight: bold;
     }
 
     .tag {
       display: inline-block;
       background: #edf3f1;
-      padding: 4px 8px;
-      margin: 4px 4px 4px 0;
+      color: var(--dark);
+      border-radius: 3px;
+      padding: 5px 9px;
+      margin: 2px 5px 2px 0;
       font-size: 0.85rem;
+    }
+
+    .card-description {
+      margin: 0;
+      white-space: pre-line;
+    }
+
+    .contact-details p {
+      margin: 3px 0;
+    }
+
+    .document-link {
+      display: block;
+      width: fit-content;
+      margin: 5px 0;
+    }
+
+    .card-footer {
+      background: #f8faf8;
     }
 
     .status {
@@ -486,13 +570,12 @@
     // Re-render the opportunity cards whenever the search text changes.
     $('search').oninput = renderOpportunities;
 
-    // Filters the loaded opportunities and builds their cards in the page.
+    // Filter opportunities and build cards with clearly separated information groups.
     function renderOpportunities() {
       if (!portalData) return;
 
       const query = $('search').value.toLowerCase();
       const root = $('opportunity-cards');
-
       root.replaceChildren();
 
       const opportunities = portalData.opportunities.filter(opportunity => {
@@ -512,120 +595,136 @@
         return;
       }
 
+      function displayDate(value) {
+        if (!value) return 'Not specified';
+        const match = String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+        return match ? match[2] + '/' + match[3] + '/' + match[1] : value;
+      }
+
+      function addSection(card, label, className = '') {
+        const section = document.createElement('section');
+        section.className = 'card-section ' + className;
+        const heading = document.createElement('p');
+        heading.className = 'section-label';
+        heading.textContent = label;
+        section.appendChild(heading);
+        card.appendChild(section);
+        return section;
+      }
+
+      function addDetail(grid, label, value) {
+        const item = document.createElement('div');
+        item.className = 'detail-item';
+        const name = document.createElement('span');
+        name.className = 'detail-label';
+        name.textContent = label;
+        const content = document.createElement('span');
+        content.className = 'detail-value';
+        content.textContent = value || 'Not specified';
+        item.append(name, content);
+        grid.appendChild(item);
+      }
+
       opportunities.forEach(opportunity => {
         const card = document.createElement('article');
         card.className = 'card';
 
-        // Provider and location.
-        const heading = document.createElement('h2');
-        heading.textContent = opportunity.provider;
-        card.appendChild(heading);
+        // Listing identity and compensation are grouped in the card header.
+        const header = document.createElement('div');
+        header.className = 'card-header';
+
+        const title = document.createElement('h2');
+        title.textContent = opportunity.provider;
+        header.appendChild(title);
 
         const location = document.createElement('p');
-        location.className = 'muted';
+        location.className = 'card-location';
         location.textContent = opportunity.location;
-        card.appendChild(location);
+        header.appendChild(location);
 
-        // Compensation, duration, and benefits.
-        const tags = [
-          opportunity.compensation,
-          opportunity.housing ? 'Housing provided' : '',
-          opportunity.meals ? 'Meals provided' : ''
-        ].filter(Boolean);
+        const pay = document.createElement('span');
+        pay.className = 'pay-highlight';
+        pay.textContent = opportunity.compensation || 'Compensation not specified';
+        header.appendChild(pay);
+        card.appendChild(header);
 
-        tags.forEach(value => {
-          const tag = document.createElement('span');
-          tag.className = 'tag';
-          tag.textContent = value;
-          card.appendChild(tag);
-        });
-
-        // Internship description.
-        const description = document.createElement('p');
-        description.textContent = opportunity.description;
-        card.appendChild(description);
-
-        // Format ISO dates as MM/DD/YYYY for student-facing cards.
-        function displayDate(value) {
-          if (!value) return 'Not specified';
-
-          const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-          if (!match) return value;
-
-          return match[2] + '/' + match[3] + '/' + match[1];
-        }
-
-        // Start date, duration, application deadline, and transportation requirement.
+        // Key dates and transportation are displayed as a compact detail grid.
         const carLabels = {
           not_required: 'Not required',
           recommended: 'Recommended',
           required: 'Required'
         };
-
         const duration = opportunity.duration
           ? opportunity.duration + ' ' + opportunity.durationUnit
           : 'Not specified';
+        const details = addSection(card, 'At a glance');
+        const detailGrid = document.createElement('div');
+        detailGrid.className = 'detail-grid';
+        addDetail(detailGrid, 'Start date', displayDate(opportunity.startDate));
+        addDetail(detailGrid, 'Duration', duration);
+        addDetail(detailGrid, 'Application deadline', displayDate(opportunity.deadline));
+        addDetail(
+          detailGrid,
+          'Transportation',
+          carLabels[opportunity.car] || opportunity.car || 'Not specified'
+        );
+        details.appendChild(detailGrid);
 
-        const metadata = document.createElement('div');
+        // Description and benefits have their own visual group.
+        if (opportunity.description || opportunity.housing || opportunity.meals) {
+          const overview = addSection(card, 'Opportunity details');
+          if (opportunity.description) {
+            const description = document.createElement('p');
+            description.className = 'card-description';
+            description.textContent = opportunity.description;
+            overview.appendChild(description);
+          }
 
-        [
-          'Start: ' + displayDate(opportunity.startDate),
-          'Duration: ' + duration,
-          'Deadline: ' + displayDate(opportunity.deadline),
-          'Transportation: ' +
-            (carLabels[opportunity.car] || opportunity.car || 'Not specified')
-        ].forEach(value => {
-          const line = document.createElement('p');
-          line.textContent = value;
-          metadata.appendChild(line);
-        });
+          const benefits = [
+            opportunity.housing ? 'Housing provided' : '',
+            opportunity.meals ? 'Meals provided' : ''
+          ].filter(Boolean);
+          benefits.forEach(value => {
+            const tag = document.createElement('span');
+            tag.className = 'tag';
+            tag.textContent = value;
+            overview.appendChild(tag);
+          });
+        }
 
-        card.appendChild(metadata);
+        // Contact information is separated from the opportunity description.
+        const contact = addSection(card, 'Provider contact', 'contact-details');
+        if (opportunity.contactName) {
+          const name = document.createElement('p');
+          name.textContent = opportunity.contactName;
+          contact.appendChild(name);
+        }
+        if (opportunity.contactEmail) {
+          const email = document.createElement('a');
+          email.href = 'mailto:' + opportunity.contactEmail;
+          email.textContent = opportunity.contactEmail;
+          contact.appendChild(email);
+        }
 
-        // Provider contact information.
-        const contactHeading = document.createElement('p');
-        contactHeading.innerHTML = '<strong>Provider contact</strong>';
-        card.appendChild(contactHeading);
-
-        const contactName = document.createElement('p');
-        contactName.textContent = opportunity.contactName;
-        card.appendChild(contactName);
-
-        const contactEmail = document.createElement('p');
-        const emailLink = document.createElement('a');
-
-        emailLink.href = 'mailto:' + opportunity.contactEmail;
-        emailLink.textContent = opportunity.contactEmail;
-
-        contactEmail.appendChild(emailLink);
-        card.appendChild(contactEmail);
-
-        // Supporting documents are included only when enabled in department settings.
-        // Each stored entry uses the format "filename: URL".
+        // Supporting documents appear as individual links when enabled.
         if (opportunity.documents) {
-          const documents = document.createElement('div');
-          const heading = document.createElement('p');
-          heading.textContent = 'Supporting documents:';
-          documents.appendChild(heading);
-
-          opportunity.documents.split(/\r?\n/).filter(Boolean).forEach(entry => {
-            const match = entry.match(/^(.*?):\s*(https?:\/\/\S+)$/);
+          const documents = addSection(card, 'Supporting documents', 'card-footer');
+          opportunity.documents.split(/\\r?\\n/).filter(Boolean).forEach(entry => {
+            const match = entry.match(/^(.*?):\\s*(https?:\\/\\/\\S+)$/);
             const link = document.createElement('a');
+            link.className = 'document-link';
             link.href = match ? match[2] : entry.trim();
             link.textContent = match ? match[1] : entry.trim();
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
-            link.style.display = 'block';
-            link.style.marginBottom = '0.25rem';
             documents.appendChild(link);
           });
-
-          card.appendChild(documents);
         }
 
         root.appendChild(card);
       });
     }
+
   </script>
 </body>
 </html>
