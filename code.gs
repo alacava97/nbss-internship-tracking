@@ -83,8 +83,10 @@ function webAppUrl_() {
 
 function canonicalWebAppUrl_(value) {
   const url = String(value || '').trim();
-  const match = url.match(/^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/exec\/?(?:[?#].*)?$/);
-  if (!match) throw new Error('The web app URL is invalid. Deploy the project as a web app.');
+  const match = url.match(/^https:\/\/script\.google\.com\/(?:macros\/s\/|a\/macros\/[^/]+\/s\/)([^/?#]+)\/exec\/?(?:[?#].*)?$/);
+  if (!match) {
+    throw new Error('Apps Script returned an unsupported web app URL: ' + (url || '(empty)'));
+  }
   return 'https://script.google.com/macros/s/' + match[1] + '/exec';
 }
 
