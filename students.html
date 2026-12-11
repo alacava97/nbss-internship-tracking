@@ -678,7 +678,7 @@
         const duration = opportunity.duration
           ? opportunity.duration + ' ' + opportunity.durationUnit
           : 'Not specified';
-        const details = addSection(card, 'At a glance');
+        const details = addSection(card, 'Details');
         const detailGrid = document.createElement('div');
         detailGrid.className = 'detail-grid';
         addDetail(detailGrid, 'Start date', displayDate(opportunity.startDate));
