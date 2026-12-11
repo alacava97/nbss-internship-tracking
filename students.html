@@ -374,7 +374,13 @@
         const parameters = Object.assign({}, location.parameter || {});
 
         if (ticket) {
-          parameters.authTicket = ticket;
+          // Wrap the signed token in URL-safe Base64 so punctuation in the
+          // token cannot be altered by the Apps Script history/query layer.
+          parameters.authTicket =
+            'v1_' + window.btoa(ticket)
+              .replace(/\+/g, '-')
+              .replace(/\//g, '_')
+              .replace(/=+$/g, '');
         } else {
           delete parameters.authTicket;
         }
