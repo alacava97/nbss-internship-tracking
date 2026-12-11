@@ -518,7 +518,11 @@ function verifyStudentSessionToken_(token) {
 
 // Encode strings or byte arrays as unpadded URL-safe Base64.
 function base64UrlEncode_(value) {
-  return Utilities.base64EncodeWebSafe(value).replace(/=+$/g, '');
+  const bytes = typeof value === 'string'
+    ? Utilities.newBlob(value, 'text/plain').getBytes()
+    : value;
+
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/g, '');
 }
 
 // Validate the sign-in ticket and return only published opportunities for this department.
