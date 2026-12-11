@@ -25,6 +25,19 @@ function initializeCentralDatabase() {
   return ss.getUrl();
 }
 
+function authorizeOAuthCallbackScope() {
+  const token = ScriptApp.newStateToken()
+    .withMethod('authCallback')
+    .withTimeout(60)
+    .createToken();
+
+  if (!token) {
+    throw new Error('Apps Script did not create an OAuth callback state token.');
+  }
+
+  Logger.log('OAuth callback authorization is available.');
+}
+
 function authorizeCentralSpreadsheetAccess() {
   const spreadsheetId = PropertiesService
     .getScriptProperties()
