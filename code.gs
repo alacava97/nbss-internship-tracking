@@ -90,9 +90,8 @@ function googleOAuthCallbackUrl_() {
 function canonicalWebAppUrl_(value) {
   const url = String(value || '').trim();
 
-  // Apps Script may return a Workspace-scoped URL containing an account
-  // path segment. Never propagate that segment into generated links or
-  // OAuth redirect URIs. Use the standard deployment URL instead.
+  // Normalize deployment URLs before using them in provider and student links.
+  // OAuth callbacks use googleOAuthCallbackUrl_(), not this deployment URL.
   const match = url.match(
     /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([^/?#]+)\/exec\/?$/
   );
@@ -307,6 +306,7 @@ function handleGoogleOAuthCallback_(request) {
 
     const ticket = Utilities.getUuid().replace(/-/g, '') +
       Utilities.getUuid().replace(/-/g, '');
+    const cache = CacheService.getScriptCache();
     cache.put(
       'nbss_student_auth_' + ticket,
       JSON.stringify({ email: email, departmentId: departmentId }),
