@@ -693,7 +693,7 @@
 
         // Description and benefits have their own visual group.
         if (opportunity.description || opportunity.housing || opportunity.meals) {
-          const overview = addSection(card, 'Opportunity details');
+          const overview = addSection(card, 'Description');
           if (opportunity.description) {
             const description = document.createElement('p');
             description.className = 'card-description';
