@@ -27,7 +27,11 @@ $('google-signin').addEventListener('click',startGoogleSignIn);
 
 function startGoogleSignIn() {
   status('access-status','Opening Google sign-in…');
-  const authWindow=window.open('about:blank','_blank');
+  const authWindow=window.open(
+    'about:blank',
+    'nbssGoogleSignIn',
+    'popup=yes,width=520,height=680,left=200,top=100,resizable=yes,scrollbars=yes'
+  );
   if(!authWindow) {
     status('access-status','Allow pop-ups for this site, then press Sign in with Google again.','error');
     return;
