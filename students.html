@@ -14,7 +14,7 @@
 </main>
 <script>
 const departmentId=<?= JSON.stringify(departmentId) ?>;
-const signInUrl=<?= JSON.stringify(signInUrl) ?>;
+const signInUrl=<?!= JSON.stringify(signInUrl) ?>;
 const settings=<?= settingsJson ?>;
 let portalData=null;
 const $=id=>document.getElementById(id);
