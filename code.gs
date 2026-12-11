@@ -40,11 +40,6 @@ function authorizeCentralSpreadsheetAccess() {
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
-    // Google returns code/state (or error/state) to the registered /exec URL.
-    // Do not depend on a custom query parameter: Google does not add one.
-    if (p.code || p.error) {
-      return handleGoogleOAuthCallback_(p);
-    }
     const id = normalizeId_(p.department || '');
     const dept = getDepartment_(id);
     if (!dept || !truth_(dept.Active)) return HtmlService.createHtmlOutput('This department portal is unavailable. Contact the department for the correct link.');
@@ -81,6 +76,15 @@ function webAppUrl_() {
   if (saved) return canonicalWebAppUrl_(saved);
 
   throw new Error('The web app URL is unavailable. Deploy the project as a web app or set the NBSS_WEB_APP_URL script property.');
+}
+
+function googleOAuthCallbackUrl_() {
+  const scriptId = ScriptApp.getScriptId();
+  if (!scriptId) throw new Error('The Apps Script project ID is unavailable.');
+
+  // Apps Script OAuth callbacks use the script ID and /usercallback endpoint.
+  // This is separate from the deployed web-app /exec URL.
+  return 'https://script.google.com/macros/d/' + scriptId + '/usercallback';
 }
 
 function canonicalWebAppUrl_(value) {
@@ -215,18 +219,13 @@ function getGoogleAuthorizationUrl(departmentId) {
     throw new Error('Google sign-in is not configured. The administrator must add the OAuth client ID and client secret in Script Properties.');
   }
 
-  const state = Utilities.getUuid().replace(/-/g, '') +
-    Utilities.getUuid().replace(/-/g, '');
-  CacheService.getScriptCache().put(
-    'nbss_google_oauth_state_' + state,
-    JSON.stringify({
-      departmentId: normalizeId_(departmentId),
-      createdAt: Date.now()
-    }),
-    600
-  );
+  const redirectUri = googleOAuthCallbackUrl_();
+  const state = ScriptApp.newStateToken()
+    .withMethod('handleGoogleOAuthCallback_')
+    .withArgument('departmentId', normalizeId_(departmentId))
+    .withTimeout(600)
+    .createToken();
 
-  const redirectUri = webAppUrl_();
   const params = {
     client_id: clientId,
     response_type: 'code',
@@ -244,40 +243,23 @@ function getGoogleAuthorizationUrl(departmentId) {
 }
 
 function getGoogleOAuthRedirectUri() {
-  const redirectUri = webAppUrl_();
+  const redirectUri = googleOAuthCallbackUrl_();
   Logger.log('Authorized redirect URI: ' + redirectUri);
   return redirectUri;
 }
 
-function handleGoogleOAuthCallback_(params) {
+function handleGoogleOAuthCallback_(request) {
+  const params = request && request.parameter ? request.parameter : {};
+
   if (params.error) {
     return oauthErrorPage_('Google sign-in was cancelled or denied: ' + params.error);
   }
 
-  const state = String(params.state || '');
-  if (!/^[a-f0-9]{64}$/.test(state)) {
-    return oauthErrorPage_('The Google sign-in response is invalid or has expired. Close this window and try again.');
-  }
-
-  const cache = CacheService.getScriptCache();
-  const stateKey = 'nbss_google_oauth_state_' + state;
-  const storedState = cache.get(stateKey);
-  cache.remove(stateKey);
-
-  if (!storedState) {
-    return oauthErrorPage_('The Google sign-in session expired or was already used. Close this window and try again.');
-  }
-
-  let session;
-  try {
-    session = JSON.parse(storedState);
-  } catch (error) {
-    return oauthErrorPage_('The Google sign-in session could not be read. Please try again.');
-  }
-
-  const departmentId = normalizeId_(session.departmentId || '');
+  // Apps Script validates and decodes its signed state token before invoking
+  // this callback. The department ID is carried inside that token.
+  const departmentId = normalizeId_(params.departmentId || '');
   if (!departmentId || !params.code) {
-    return oauthErrorPage_('Google did not return an authorization code. Close this window and try again.');
+    return oauthErrorPage_('The Google sign-in response is invalid or has expired. Close this window and try again.');
   }
 
   try {
@@ -286,7 +268,7 @@ function handleGoogleOAuthCallback_(params) {
     const properties = PropertiesService.getScriptProperties();
     const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
     const clientSecret = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET');
-    const redirectUri = webAppUrl_();
+    const redirectUri = googleOAuthCallbackUrl_();
 
     const tokenResponse = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
       method: 'post',
