@@ -667,6 +667,20 @@
         pay.className = 'pay-highlight';
         pay.textContent = opportunity.compensation || 'Compensation not specified';
         header.appendChild(pay);
+
+        // Keep housing and meal benefits alongside compensation at the top.
+        const benefits = [
+          opportunity.housing ? 'Housing provided' : '',
+          opportunity.meals ? 'Meals provided' : ''
+        ].filter(Boolean);
+
+        benefits.forEach(value => {
+          const tag = document.createElement('span');
+          tag.className = 'tag';
+          tag.textContent = value;
+          header.appendChild(tag);
+        });
+
         card.appendChild(header);
 
         // Key dates and transportation are displayed as a compact detail grid.
@@ -691,26 +705,13 @@
         );
         details.appendChild(detailGrid);
 
-        // Description and benefits have their own visual group.
-        if (opportunity.description || opportunity.housing || opportunity.meals) {
+        // Keep the opportunity description in its own section.
+        if (opportunity.description) {
           const overview = addSection(card, 'Description');
-          if (opportunity.description) {
-            const description = document.createElement('p');
-            description.className = 'card-description';
-            description.textContent = opportunity.description;
-            overview.appendChild(description);
-          }
-
-          const benefits = [
-            opportunity.housing ? 'Housing provided' : '',
-            opportunity.meals ? 'Meals provided' : ''
-          ].filter(Boolean);
-          benefits.forEach(value => {
-            const tag = document.createElement('span');
-            tag.className = 'tag';
-            tag.textContent = value;
-            overview.appendChild(tag);
-          });
+          const description = document.createElement('p');
+          description.className = 'card-description';
+          description.textContent = opportunity.description;
+          overview.appendChild(description);
         }
 
         // Contact information is separated from the opportunity description.
