@@ -36,6 +36,7 @@ function doGet(e) {
       if (!truth_(dept['Public Listings Enabled'])) return HtmlService.createHtmlOutput('Student access is not currently enabled for this department.');
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
+      t.signInUrl = portalUrl_(id, {view:'students'});
       t.settingsJson = json_(settings);
       return t.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport','width=device-width, initial-scale=1');
     }
