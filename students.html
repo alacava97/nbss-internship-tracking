@@ -1,95 +1,477 @@
 <!doctype html>
 <html lang="en">
 <head>
-<base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NBSS Internship Portal</title>
-<style>
-:root{--ink:#263238;--muted:#5c6b70;--brand:#176b70;--dark:#105257;--paper:#fff;--page:#f4f3ef;--line:#d8dfdc}
-*{box-sizing:border-box}body{margin:0;padding:30px 16px;background:var(--page);color:var(--ink);font:16px/1.5 Arial,sans-serif}.wrap{max-width:1000px;margin:auto}header,.panel,.card{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:24px;margin-bottom:18px}header{border-top:5px solid var(--brand)}.eyebrow{color:var(--brand);font-size:.78rem;font-weight:bold;letter-spacing:.1em;text-transform:uppercase}h1,h2{font-family:Georgia,serif;color:var(--dark)}h1{margin:4px 0}.muted,.help{color:var(--muted)}label{display:block;font-weight:bold;margin:12px 0 5px}input,textarea,button{font:inherit}input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:3px}button{background:var(--brand);color:white;border:0;border-radius:3px;padding:11px 18px;font-weight:bold;cursor:pointer;margin-top:12px}button:disabled{opacity:.6}button.secondary{background:#e8efed;color:var(--dark)}.hidden{display:none!important}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{margin:0}.card h2{margin:0 0 4px}.tag{display:inline-block;background:#edf3f1;padding:4px 8px;margin:4px 4px 4px 0;font-size:.85rem}.status{margin-top:10px;min-height:1.4em}.error{color:#a12622}.success{color:var(--dark)}.tabs{display:flex;gap:8px;margin:16px 0}.tabs button{margin:0}.application{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.topline{display:flex;justify-content:space-between;align-items:center;gap:12px}.topline button{margin:0}@media(max-width:700px){.grid,.cards{grid-template-columns:1fr}.topline{align-items:flex-start;flex-direction:column}}
-</style></head>
-<body><main class="wrap">
-<header><p class="eyebrow">North Bennet Street School</p><h1 id="page-title"></h1><p id="page-intro" class="muted"></p></header>
-<section id="access" class="panel"><h2>Student access</h2><p class="muted">Sign in with your North Bennet Street School Google account to view internship opportunities.</p><button id="google-signin" type="button">Sign in with Google</button><p id="access-status" class="status" role="status">You must sign in with a verified @nbss.edu account.</p></section>
-<section id="portal" class="hidden"><div class="panel"><h2>Internship opportunities</h2><p class="muted" id="welcome"></p><p class="muted">Contact the provider directly using the information in each listing to learn more and apply.</p><input id="search" placeholder="Search opportunities or locations"></div><div id="opportunity-cards" class="cards"></div></section>
-</main>
-<script>
-const departmentId=<?= JSON.stringify(departmentId) ?>;
-const settings=<?= settingsJson ?>;
-const initialAuthTicket=<?= JSON.stringify(authTicket) ?>;
-let authTicket=initialAuthTicket;
-let portalData=null;
-const $=id=>document.getElementById(id);
-$('page-title').textContent=settings['Student Page Title']||'Internship Opportunities';
-$('page-intro').textContent=settings['Student Page Intro']||'Sign in with your NBSS Google Workspace account to browse current opportunities.';
-function status(id,msg,type=''){ $(id).textContent=msg;$(id).className='status '+type; }
-function call(name,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||'Request failed.')))[name](...args));}
-$('google-signin').addEventListener('click',startGoogleSignIn);
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
 
-let authWindow=null;
-window.addEventListener('message',event=>{
-  if(!authWindow) return;
+  <title>NBSS Internship Portal</title>
 
-  const message=event.data||{};
-  if(message.type!=='NBSS_OAUTH_COMPLETE' ||
-     typeof message.ticket!=='string' ||
-     !/^[a-f0-9]{64}$/.test(message.ticket)) return;
+  <style>
+    :root {
+      --ink: #263238;
+      --muted: #5c6b70;
+      --brand: #176b70;
+      --dark: #105257;
+      --paper: #fff;
+      --page: #f4f3ef;
+      --line: #d8dfdc;
+    }
 
-  authTicket=message.ticket;
-  authWindow=null;
-  loadStudentPortal();
-});
+    * {
+      box-sizing: border-box;
+    }
 
-function startGoogleSignIn() {
-  status('access-status','Opening Google sign-in…');
-  authWindow=window.open(
-    'about:blank',
-    'nbssGoogleSignIn',
-    'popup=yes,width=520,height=680,left=200,top=100,resizable=yes,scrollbars=yes'
-  );
-  if(!authWindow) {
-    status('access-status','Allow pop-ups for this site, then press Sign in with Google again.','error');
-    return;
-  }
-  google.script.run
-    .withSuccessHandler(url=>{authWindow.location.href=url;})
-    .withFailureHandler(error=>{
-      if(authWindow) authWindow.close();
-      authWindow=null;
-      status('access-status',error.message||'Unable to start Google sign-in.','error');
-    })
-    .getGoogleAuthorizationUrl(departmentId);
-}
-function loadStudentPortal() {
-  if(!authTicket) return;
-  status('access-status','Verifying your NBSS account…');
-  call('getStudentOpportunities',departmentId,authTicket).then(data=>{
-    portalData=data;
-    $('access').classList.add('hidden');
-    $('portal').classList.remove('hidden');
-    $('welcome').textContent='Signed in as '+data.email;
-    renderOpportunities();
-  }).catch(e=>status('access-status',e.message,'error'));
-}
-window.addEventListener('load',loadStudentPortal);
-$('search').oninput=renderOpportunities;
-function renderOpportunities(){
-  if(!portalData)return;
-  const q=$('search').value.toLowerCase(),root=$('opportunity-cards');
-  root.replaceChildren();
-  const list=portalData.opportunities.filter(o=>(o.provider+' '+o.location+' '+o.description+' '+o.contactName+' '+o.contactEmail).toLowerCase().includes(q));
-  if(!list.length){root.textContent='No opportunities match your search.';return;}
-  list.forEach(o=>{
-    const card=document.createElement('article');card.className='card';
-    const h=document.createElement('h2');h.textContent=o.provider;card.appendChild(h);
-    const p=document.createElement('p');p.className='muted';p.textContent=o.location;card.appendChild(p);
-    [o.compensation,o.duration?o.duration+' '+o.durationUnit:'',o.housing?'Housing provided':'',o.meals?'Meals provided':''].filter(Boolean).forEach(v=>{const s=document.createElement('span');s.className='tag';s.textContent=v;card.appendChild(s);});
-    const desc=document.createElement('p');desc.textContent=o.description;card.appendChild(desc);
-    const meta=document.createElement('p');meta.className='muted';meta.textContent='Start: '+o.startDate+' · Application deadline: '+o.deadline+' · Transportation: '+({not_required:'Not required',recommended:'Recommended',required:'Required'}[o.car]||o.car);card.appendChild(meta);
-    const contact=document.createElement('p');contact.innerHTML='<strong>Provider contact</strong>';card.appendChild(contact);
-    const name=document.createElement('p');name.textContent=o.contactName;card.appendChild(name);
-    const email=document.createElement('p');const link=document.createElement('a');link.href='mailto:'+o.contactEmail;link.textContent=o.contactEmail;email.appendChild(link);card.appendChild(email);
-    if(o.documents){const docs=document.createElement('p');docs.textContent='Supporting documents: '+o.documents;card.appendChild(docs);}
-    root.appendChild(card);
-  });
-}
-</script></body></html>
+    body {
+      margin: 0;
+      padding: 30px 16px;
+      background: var(--page);
+      color: var(--ink);
+      font: 16px/1.5 Arial, sans-serif;
+    }
+
+    .wrap {
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    header,
+    .panel,
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+
+    header {
+      border-top: 5px solid var(--brand);
+    }
+
+    .eyebrow {
+      color: var(--brand);
+      font-size: 0.78rem;
+      font-weight: bold;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      color: var(--dark);
+    }
+
+    h1 {
+      margin: 4px 0;
+    }
+
+    .muted,
+    .help {
+      color: var(--muted);
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin: 12px 0 5px;
+    }
+
+    input,
+    textarea,
+    button {
+      font: inherit;
+    }
+
+    input,
+    textarea {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+    }
+
+    button {
+      background: var(--brand);
+      color: white;
+      border: 0;
+      border-radius: 3px;
+      padding: 11px 18px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+    }
+
+    button.secondary {
+      background: #e8efed;
+      color: var(--dark);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .grid,
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      margin: 0;
+    }
+
+    .card h2 {
+      margin: 0 0 4px;
+    }
+
+    .tag {
+      display: inline-block;
+      background: #edf3f1;
+      padding: 4px 8px;
+      margin: 4px 4px 4px 0;
+      font-size: 0.85rem;
+    }
+
+    .status {
+      margin-top: 10px;
+      min-height: 1.4em;
+    }
+
+    .error {
+      color: #a12622;
+    }
+
+    .success {
+      color: var(--dark);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin: 16px 0;
+    }
+
+    .tabs button {
+      margin: 0;
+    }
+
+    .application {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+      margin-top: 12px;
+    }
+
+    .topline {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .topline button {
+      margin: 0;
+    }
+
+    @media (max-width: 700px) {
+      .grid,
+      .cards {
+        grid-template-columns: 1fr;
+      }
+
+      .topline {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="wrap">
+    <header>
+      <p class="eyebrow">North Bennet Street School</p>
+      <h1 id="page-title"></h1>
+      <p id="page-intro" class="muted"></p>
+    </header>
+
+    <!-- Sign-in panel is shown until the server validates the student's NBSS account. -->
+    <section id="access" class="panel">
+      <h2>Student access</h2>
+      <p class="muted">
+        Sign in with your North Bennet Street School Google account to view
+        internship opportunities.
+      </p>
+
+      <button id="google-signin" type="button">Sign in with Google</button>
+
+      <p id="access-status" class="status" role="status">
+        You must sign in with a verified @nbss.edu account.
+      </p>
+    </section>
+
+    <!-- This section is revealed only after the authentication ticket is accepted. -->
+    <section id="portal" class="hidden">
+      <div class="panel">
+        <h2>Internship opportunities</h2>
+        <p class="muted" id="welcome"></p>
+        <p class="muted">
+          Contact the provider directly using the information in each listing
+          to learn more and apply.
+        </p>
+        <input
+          id="search"
+          type="search"
+          placeholder="Search opportunities or locations"
+        >
+      </div>
+
+      <div id="opportunity-cards" class="cards"></div>
+    </section>
+  </main>
+
+  <script>
+    // Values supplied by the Apps Script template for this department and page.
+    const departmentId = <?= JSON.stringify(departmentId) ?>;
+    const settings = <?= settingsJson ?>;
+    const initialAuthTicket = <?= JSON.stringify(authTicket) ?>;
+
+    // The ticket is issued by the OAuth callback and validated again by the server.
+    let authTicket = initialAuthTicket;
+    let portalData = null;
+
+    // Shortcuts and initial page setup.
+    const $ = id => document.getElementById(id);
+
+    $('page-title').textContent =
+      settings['Student Page Title'] || 'Internship Opportunities';
+
+    $('page-intro').textContent =
+      settings['Student Page Intro'] ||
+      'Sign in with your NBSS Google Workspace account to browse current opportunities.';
+
+    // Displays a message beneath the sign-in button.
+    function status(id, message, type = '') {
+      $(id).textContent = message;
+      $(id).className = 'status ' + type;
+    }
+
+    // Wraps google.script.run in a Promise so server calls can use then/catch.
+    function call(functionName, ...args) {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(error => {
+            reject(new Error(error.message || 'Request failed.'));
+          })[functionName](...args);
+      });
+    }
+
+    // Opens a separate popup for Google's account selection and authorization.
+    let authWindow = null;
+
+    $('google-signin').addEventListener('click', startGoogleSignIn);
+
+    // Receives the one-time authentication ticket from the OAuth popup.
+    // The ticket format is checked here and its validity is checked by the server.
+    window.addEventListener('message', event => {
+      if (!authWindow) return;
+
+      const message = event.data || {};
+
+      if (
+        message.type !== 'NBSS_OAUTH_COMPLETE' ||
+        typeof message.ticket !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(message.ticket)
+      ) {
+        return;
+      }
+
+      authTicket = message.ticket;
+      authWindow = null;
+
+      loadStudentPortal();
+    });
+
+    // Starts the OAuth flow. A popup is opened immediately to avoid popup blockers.
+    function startGoogleSignIn() {
+      status('access-status', 'Opening Google sign-in…');
+
+      authWindow = window.open(
+        'about:blank',
+        'nbssGoogleSignIn',
+        'popup=yes,width=520,height=680,left=200,top=100,resizable=yes,scrollbars=yes'
+      );
+
+      if (!authWindow) {
+        status(
+          'access-status',
+          'Allow pop-ups for this site, then press Sign in with Google again.',
+          'error'
+        );
+        return;
+      }
+
+      google.script.run
+        .withSuccessHandler(url => {
+          authWindow.location.href = url;
+        })
+        .withFailureHandler(error => {
+          if (authWindow) authWindow.close();
+
+          authWindow = null;
+
+          status(
+            'access-status',
+            error.message || 'Unable to start Google sign-in.',
+            'error'
+          );
+        })
+        .getGoogleAuthorizationUrl(departmentId);
+    }
+
+    // Requests the department's published opportunities using the authentication ticket.
+    // On success, hides the sign-in panel and displays the listings.
+    function loadStudentPortal() {
+      if (!authTicket) return;
+
+      status('access-status', 'Verifying your NBSS account…');
+
+      call('getStudentOpportunities', departmentId, authTicket)
+        .then(data => {
+          portalData = data;
+
+          $('access').classList.add('hidden');
+          $('portal').classList.remove('hidden');
+          $('welcome').textContent = 'Signed in as ' + data.email;
+
+          renderOpportunities();
+        })
+        .catch(error => {
+          status('access-status', error.message, 'error');
+        });
+    }
+
+    // If Apps Script supplied a ticket when rendering the page, validate it on load.
+    window.addEventListener('load', loadStudentPortal);
+
+    // Re-render the opportunity cards whenever the search text changes.
+    $('search').oninput = renderOpportunities;
+
+    // Filters the loaded opportunities and builds their cards in the page.
+    function renderOpportunities() {
+      if (!portalData) return;
+
+      const query = $('search').value.toLowerCase();
+      const root = $('opportunity-cards');
+
+      root.replaceChildren();
+
+      const opportunities = portalData.opportunities.filter(opportunity => {
+        const searchableText = [
+          opportunity.provider,
+          opportunity.location,
+          opportunity.description,
+          opportunity.contactName,
+          opportunity.contactEmail
+        ].join(' ');
+
+        return searchableText.toLowerCase().includes(query);
+      });
+
+      if (!opportunities.length) {
+        root.textContent = 'No opportunities match your search.';
+        return;
+      }
+
+      opportunities.forEach(opportunity => {
+        const card = document.createElement('article');
+        card.className = 'card';
+
+        // Provider and location.
+        const heading = document.createElement('h2');
+        heading.textContent = opportunity.provider;
+        card.appendChild(heading);
+
+        const location = document.createElement('p');
+        location.className = 'muted';
+        location.textContent = opportunity.location;
+        card.appendChild(location);
+
+        // Compensation, duration, and benefits.
+        const tags = [
+          opportunity.compensation,
+          opportunity.duration
+            ? opportunity.duration + ' ' + opportunity.durationUnit
+            : '',
+          opportunity.housing ? 'Housing provided' : '',
+          opportunity.meals ? 'Meals provided' : ''
+        ].filter(Boolean);
+
+        tags.forEach(value => {
+          const tag = document.createElement('span');
+          tag.className = 'tag';
+          tag.textContent = value;
+          card.appendChild(tag);
+        });
+
+        // Internship description.
+        const description = document.createElement('p');
+        description.textContent = opportunity.description;
+        card.appendChild(description);
+
+        // Start date, application deadline, and transportation requirement.
+        const carLabels = {
+          not_required: 'Not required',
+          recommended: 'Recommended',
+          required: 'Required'
+        };
+
+        const metadata = document.createElement('p');
+        metadata.className = 'muted';
+        metadata.textContent =
+          'Start: ' + opportunity.startDate +
+          ' · Application deadline: ' + opportunity.deadline +
+          ' · Transportation: ' +
+          (carLabels[opportunity.car] || opportunity.car);
+
+        card.appendChild(metadata);
+
+        // Provider contact information.
+        const contactHeading = document.createElement('p');
+        contactHeading.innerHTML = '<strong>Provider contact</strong>';
+        card.appendChild(contactHeading);
+
+        const contactName = document.createElement('p');
+        contactName.textContent = opportunity.contactName;
+        card.appendChild(contactName);
+
+        const contactEmail = document.createElement('p');
+        const emailLink = document.createElement('a');
+
+        emailLink.href = 'mailto:' + opportunity.contactEmail;
+        emailLink.textContent = opportunity.contactEmail;
+
+        contactEmail.appendChild(emailLink);
+        card.appendChild(contactEmail);
+
+        // Supporting documents are included only when enabled in department settings.
+        if (opportunity.documents) {
+          const documents = document.createElement('p');
+          documents.textContent =
+            'Supporting documents: ' + opportunity.documents;
+          card.appendChild(documents);
+        }
+
+        root.appendChild(card);
+      });
+    }
+  </script>
+</body>
+</html>
