@@ -218,12 +218,12 @@ function authCallback(request) {
     properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET')
   );
 
-  if (!service.handleCallback(request)) {
-    service.reset();
-    return HtmlService.createHtmlOutput('Google sign-in was cancelled or denied. Close this tab and try again.');
-  }
-
   try {
+    if (!service.handleCallback(request)) {
+      service.reset();
+      return HtmlService.createHtmlOutput('Google sign-in was cancelled or denied. Close this window and try again.');
+    }
+
     const response = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: 'Bearer ' + service.getAccessToken() },
       muteHttpExceptions: true
@@ -255,8 +255,16 @@ function authCallback(request) {
       '<p><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p></body></html>'
     );
   } catch (err) {
-    service.reset();
-    return HtmlService.createHtmlOutput('Sign-in could not be completed: ' + escapeHtml_(err.message));
+    try { service.reset(); } catch (resetError) {}
+    const details = err && (err.stack || err.message) ? (err.stack || err.message) : String(err);
+    return HtmlService.createHtmlOutput(
+      '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in error</title></head>' +
+      '<body style="font:14px/1.5 Arial,sans-serif;padding:24px;max-width:760px;margin:auto">' +
+      '<h2>Google sign-in could not be completed</h2>' +
+      '<p>Copy this error information and send it to the administrator:</p>' +
+      '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + escapeHtml_(details) + '</pre>' +
+      '</body></html>'
+    );
   }
 }
 
