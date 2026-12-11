@@ -297,9 +297,14 @@ function saveInternshipOpportunity(departmentId, data) {
   };
 }
 
-// Create a Google OAuth authorization URL and cache a short-lived state value.
-function getGoogleAuthorizationUrl(departmentId) {
+// Create a Google OAuth URL and associate it with the browser's sign-in flow.
+function getGoogleAuthorizationUrl(departmentId, flowId) {
   requireDepartment_(departmentId);
+
+  const flow = String(flowId || '');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(flow)) {
+    throw new Error('The sign-in request is invalid. Please try again.');
+  }
 
   const properties = PropertiesService.getScriptProperties();
   const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
@@ -311,9 +316,13 @@ function getGoogleAuthorizationUrl(departmentId) {
   const state =
     Utilities.getUuid().replace(/-/g, '') +
     Utilities.getUuid().replace(/-/g, '');
+
   CacheService.getScriptCache().put(
     'nbss_oauth_state_' + state,
-    normalizeId_(departmentId),
+    JSON.stringify({
+      departmentId: normalizeId_(departmentId),
+      flowId: flow
+    }),
     600
   );
 
@@ -336,13 +345,26 @@ function getGoogleAuthorizationUrl(departmentId) {
   return 'https://accounts.google.com/o/oauth2/v2/auth?' + query;
 }
 
+// The original portal page polls this endpoint instead of relying on popup window.opener.
+function getStudentOAuthResult(flowId) {
+  const flow = String(flowId || '');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(flow)) return '';
+
+  const cache = CacheService.getScriptCache();
+  const key = 'nbss_oauth_result_' + flow;
+  const ticket = cache.get(key);
+
+  if (ticket) cache.remove(key);
+  return ticket || '';
+}
+
 function getGoogleOAuthRedirectUri() {
   const redirectUri = googleOAuthCallbackUrl_();
   Logger.log('Authorized redirect URI: ' + redirectUri);
   return redirectUri;
 }
 
-// Exchange Google's authorization code, verify the NBSS account, and issue a portal ticket.
+// Exchange Google's authorization code, verify the NBSS account, and save the result for the original portal page.
 function handleGoogleOAuthCallback_(request) {
   const params = request && request.parameter ? request.parameter : {};
   const state = String(params.state || '');
@@ -354,10 +376,20 @@ function handleGoogleOAuthCallback_(request) {
   }
 
   const cache = CacheService.getScriptCache();
-  const departmentId = normalizeId_(cache.get('nbss_oauth_state_' + state) || '');
+  const stateValue = cache.get('nbss_oauth_state_' + state);
   cache.remove('nbss_oauth_state_' + state);
 
-  if (!departmentId) {
+  let stateData;
+  try {
+    stateData = JSON.parse(stateValue || '');
+  } catch (error) {
+    stateData = null;
+  }
+
+  const departmentId = normalizeId_(stateData && stateData.departmentId);
+  const flowId = String(stateData && stateData.flowId || '');
+
+  if (!departmentId || !/^[A-Za-z0-9_-]{32,128}$/.test(flowId)) {
     return oauthErrorPage_(
       'The Google sign-in request has expired or was already used. Close this window and try again.'
     );
@@ -411,31 +443,21 @@ function handleGoogleOAuthCallback_(request) {
     const profile = JSON.parse(profileResponse.getContentText() || '{}');
     const email = normalizeEmail_(profile.email);
     if (profile.email_verified !== true || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
-      return oauthErrorPage_('Access is limited to verified @nbss.edu Google accounts. Close this window and sign in with your NBSS account.');
+      return oauthErrorPage_('Access is limited to verified @nbss.edu Google accounts. Close this window and try again.');
     }
 
-    // Issue a signed session token that remains valid across page reloads.
     const ticket = createStudentSessionToken_(email, departmentId);
 
-    const destination = portalUrl_(departmentId, {
-      view: 'students',
-      authTicket: ticket
-    });
+    // Store the result briefly so the original portal can retrieve it even if
+    // Google's cross-origin navigation has severed the popup's opener reference.
+    cache.put('nbss_oauth_result_' + flowId, ticket, 300);
 
     return HtmlService.createHtmlOutput(
       '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in complete</title></head>' +
       '<body style="font:16px/1.5 Arial,sans-serif;padding:24px">' +
-      '<p>Google sign-in complete. Returning to the internship portal…</p>' +
-      '<p id="fallback"><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p>' +
+      '<p>Google sign-in complete. This window will close automatically.</p>' +
       '<script>' +
-      'const message={type:"NBSS_OAUTH_COMPLETE",ticket:' + json_(ticket) + '};' +
-      'const openerWindow=window.top.opener;' +
-      'if(openerWindow){' +
-      '  openerWindow.postMessage(message,"*");' +
-      '  window.top.close();' +
-      '}else{' +
-      '  window.location.replace(' + json_(destination) + ');' +
-      '}' +
+      'window.setTimeout(function(){ window.close(); }, 250);' +
       '</script>' +
       '</body></html>'
     );
