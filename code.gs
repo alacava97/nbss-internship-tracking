@@ -36,6 +36,7 @@ function doGet(e) {
       if (!truth_(dept['Public Listings Enabled'])) return HtmlService.createHtmlOutput('Student access is not currently enabled for this department.');
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
+      t.authTicket = String(p.authTicket || '');
       t.settingsJson = json_(settings);
       return t.evaluate().setTitle(settings['Student Page Title']).addMetaTag('viewport','width=device-width, initial-scale=1');
     }
@@ -159,13 +160,108 @@ function saveInternshipOpportunity(departmentId, data) {
   return {success:true,message:data.edit_token ? 'Your changes have been saved.' : 'Your submission has been recorded.'};
 }
 
-function getStudentOpportunities(departmentId) {
-  const email = normalizeEmail_(Session.getActiveUser().getEmail());
-  if (!email) {
-    throw new Error('Google did not provide an email address. Sign in to your @nbss.edu Google account in this browser, then select Verify NBSS email.');
+function getGoogleAuthorizationUrl(departmentId) {
+  requireDepartment_(departmentId);
+  const properties = PropertiesService.getScriptProperties();
+  const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
+  const clientSecret = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET');
+  if (!clientId || !clientSecret) {
+    throw new Error('Google sign-in is not configured. The administrator must add the OAuth client ID and client secret in Script Properties.');
   }
+
+  const serviceKey = Utilities.getUuid().replace(/-/g, '');
+  const service = googleStudentOAuthService_(serviceKey, clientId, clientSecret);
+  return service.getAuthorizationUrl({
+    departmentId: normalizeId_(departmentId),
+    serviceKey: serviceKey
+  });
+}
+
+function googleStudentOAuthService_(serviceKey, clientId, clientSecret) {
+  return OAuth2.createService('NBSSStudent_' + serviceKey)
+    .setAuthorizationBaseUrl('https://accounts.google.com/o/oauth2/v2/auth')
+    .setTokenUrl('https://oauth2.googleapis.com/token')
+    .setClientId(clientId)
+    .setClientSecret(clientSecret)
+    .setCallbackFunction('authCallback')
+    .setPropertyStore(PropertiesService.getScriptProperties())
+    .setScope('openid email')
+    .setParam('prompt', 'select_account')
+    .setParam('access_type', 'online');
+}
+
+function authCallback(request) {
+  const params = request && request.parameter ? request.parameter : {};
+  const departmentId = normalizeId_(params.departmentId || '');
+  const serviceKey = String(params.serviceKey || '');
+  if (!departmentId || !/^[a-f0-9]{32}$/.test(serviceKey)) {
+    return HtmlService.createHtmlOutput('The Google sign-in request is invalid. Close this tab and try again.');
+  }
+
+  const properties = PropertiesService.getScriptProperties();
+  const service = googleStudentOAuthService_(
+    serviceKey,
+    properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID'),
+    properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET')
+  );
+
+  if (!service.handleCallback(request)) {
+    service.reset();
+    return HtmlService.createHtmlOutput('Google sign-in was cancelled or denied. Close this tab and try again.');
+  }
+
+  try {
+    const response = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: 'Bearer ' + service.getAccessToken() },
+      muteHttpExceptions: true
+    });
+    if (response.getResponseCode() !== 200) {
+      throw new Error('Google could not verify the signed-in account.');
+    }
+
+    const profile = JSON.parse(response.getContentText());
+    const email = normalizeEmail_(profile.email);
+    if (profile.email_verified !== true || !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
+      service.reset();
+      return HtmlService.createHtmlOutput('Access is limited to verified @nbss.edu Google accounts. Close this tab and sign in with your NBSS account.');
+    }
+
+    const ticket = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    CacheService.getScriptCache().put(
+      'nbss_student_auth_' + ticket,
+      JSON.stringify({ email: email, departmentId: departmentId }),
+      21600
+    );
+    service.reset();
+
+    const destination = portalUrl_(departmentId, { view: 'students', authTicket: ticket });
+    return HtmlService.createHtmlOutput(
+      '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in complete</title></head>' +
+      '<body><p>Google sign-in complete. Returning to the internship portal…</p>' +
+      '<script>window.top.location.replace(' + json_(destination) + ');</script>' +
+      '<p><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p></body></html>'
+    );
+  } catch (err) {
+    service.reset();
+    return HtmlService.createHtmlOutput('Sign-in could not be completed: ' + escapeHtml_(err.message));
+  }
+}
+
+function getStudentOpportunities(departmentId, authTicket) {
+  const ticket = String(authTicket || '');
+  if (!/^[a-f0-9]{64}$/.test(ticket)) {
+    throw new Error('Sign in with your NBSS Google account to view internship opportunities.');
+  }
+
+  const stored = CacheService.getScriptCache().get('nbss_student_auth_' + ticket);
+  if (!stored) throw new Error('Your sign-in has expired. Sign in again with your NBSS Google account.');
+  const session = JSON.parse(stored);
+  if (session.departmentId !== normalizeId_(departmentId)) {
+    throw new Error('This sign-in is not valid for this department. Sign in again.');
+  }
+  const email = normalizeEmail_(session.email);
   if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
-    throw new Error('The signed-in account (' + email + ') is not an @nbss.edu account. Sign in with your NBSS Google account and try again.');
+    throw new Error('Access is limited to verified @nbss.edu Google accounts.');
   }
   const dept = requireDepartment_(departmentId);
   if (!truth_(dept['Public Listings Enabled'])) throw new Error('Student access is not enabled.');
