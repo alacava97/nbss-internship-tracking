@@ -1,17 +1,21 @@
+// Script Properties used to locate the central database and deployed web app.
 const DB_PROPERTY = 'NBSS_CENTRAL_SPREADSHEET_ID';
 const WEB_APP_URL_PROPERTY = 'NBSS_WEB_APP_URL';
 const STUDENT_EMAIL_DOMAIN = '@nbss.edu';
+// Database tab names and their required column headers.
 const SHEETS = {
   Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID','Provider Form URL','Student Portal URL'],
   Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Link','Publish to Students'],
 };
 
+// Add the database maintenance command to the bound spreadsheet menu.
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Internship Tracker')
     .addItem('Initialize / repair database', 'initializeCentralDatabase')
     .addToUi();
 }
 
+// Initialize or repair the central spreadsheet, then refresh department links and formatting.
 function initializeCentralDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('Open this Apps Script project from the new central spreadsheet using Extensions → Apps Script.');
@@ -24,6 +28,7 @@ function initializeCentralDatabase() {
   return ss.getUrl();
 }
 
+// Run manually as the deployment owner to authorize access to the central spreadsheet.
 function authorizeCentralSpreadsheetAccess() {
   const spreadsheetId = PropertiesService
     .getScriptProperties()
@@ -37,6 +42,7 @@ function authorizeCentralSpreadsheetAccess() {
   Logger.log('Connected to central spreadsheet: ' + spreadsheet.getName());
 }
 
+// Route web requests to the OAuth callback, student portal, or provider submission form.
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
@@ -73,6 +79,7 @@ function doGet(e) {
   }
 }
 
+// Return the canonical deployed /exec URL, using the saved property as a fallback.
 function webAppUrl_() {
   const deployed = ScriptApp.getService().getUrl();
   if (deployed) return canonicalWebAppUrl_(deployed);
@@ -107,6 +114,7 @@ function canonicalWebAppUrl_(value) {
   return 'https://script.google.com/macros/s/' + match[1] + '/exec';
 }
 
+// Build a department-specific portal URL with safely encoded query parameters.
 function portalUrl_(departmentId, params) {
   const query = Object.keys(params || {}).map(key =>
     encodeURIComponent(key) + '=' + encodeURIComponent(String(params[key]))
@@ -115,6 +123,7 @@ function portalUrl_(departmentId, params) {
   return webAppUrl_() + '?' + query.join('&');
 }
 
+// Write provider-form and student-portal hyperlinks into each department row.
 function refreshDepartmentUrls_(ss) {
   const sh = ss.getSheetByName('Departments');
   if (!sh || sh.getLastRow() < 2) return;
@@ -134,7 +143,7 @@ function refreshDepartmentUrls_(ss) {
   }
 }
 
-
+// Validate and save a new internship opportunity or update an existing one by edit token.
 function saveInternshipOpportunity(departmentId, data) {
   const dept = requireDepartment_(departmentId);
   if (!data || typeof data !== 'object') throw new Error('No internship information was received.');
@@ -213,6 +222,7 @@ function saveInternshipOpportunity(departmentId, data) {
   return {success:true,message:data.edit_token ? 'Your changes have been saved.' : 'Your submission has been recorded.'};
 }
 
+// Create a Google OAuth authorization URL and cache a short-lived state value.
 function getGoogleAuthorizationUrl(departmentId) {
   requireDepartment_(departmentId);
 
@@ -253,6 +263,7 @@ function getGoogleOAuthRedirectUri() {
   return redirectUri;
 }
 
+// Exchange Google's authorization code, verify the NBSS account, and issue a portal ticket.
 function handleGoogleOAuthCallback_(request) {
   const params = request && request.parameter ? request.parameter : {};
   const state = String(params.state || '');
@@ -366,6 +377,7 @@ function oauthErrorPage_(message) {
   );
 }
 
+// Validate the sign-in ticket and return only published opportunities for this department.
 function getStudentOpportunities(departmentId, authTicket) {
   const ticket = String(authTicket || '');
   if (!/^[a-f0-9]{64}$/.test(ticket)) {
@@ -413,6 +425,7 @@ function getStudentOpportunities(departmentId, authTicket) {
   return {email: email, opportunities: opportunities};
 }
 
+// Load an opportunity for the provider form's secure edit-link workflow.
 function getOpportunityByToken_(departmentId, token) {
   const row = getRows_('Internships').find(r =>
     String(r['Edit Token']) === token &&
@@ -442,6 +455,7 @@ function getOpportunityByToken_(departmentId, token) {
   };
 }
 
+// Department lookup and validation helpers.
 function getDepartment_(id) {
   return getRows_('Departments').find(r => normalizeId_(r['Department ID']) === normalizeId_(id)) || null;
 }
@@ -462,6 +476,7 @@ function departmentSettings_(d) {
     'Contact Email': d['Contact Email'] || ''
   };
 }
+// Return the department's supporting-document folder, creating and recording it if needed.
 function departmentFolder_(d) {
   let id = String(d['Supporting Documents Folder ID'] || '');
   if (id) return DriveApp.getFolderById(id);
@@ -478,11 +493,13 @@ function departmentFolder_(d) {
   }
   return folder;
 }
+// Open the configured central spreadsheet.
 function db_() {
   const id = PropertiesService.getScriptProperties().getProperty(DB_PROPERTY);
   if (!id) throw new Error('The database is not initialized. Open the bound spreadsheet and run initializeCentralDatabase.');
   return SpreadsheetApp.openById(id);
 }
+// Read a database tab as an array of objects keyed by its header row.
 function getRows_(name) {
   const sh = db_().getSheetByName(name);
   if (!sh) throw new Error('Missing database tab: ' + name);
@@ -492,6 +509,7 @@ function getRows_(name) {
   return values.slice(1).filter(r => r.some(v => v !== '' && v !== null))
     .map(r => Object.fromEntries(h.map((x, i) => [x, r[i]])));
 }
+// Ensure a database tab exists and contains every required header.
 function ensureSheet_(ss, name, headers) {
   let sh = ss.getSheetByName(name);
   if (!sh) sh = ss.insertSheet(name);
@@ -509,6 +527,7 @@ function ensureSheet_(ss, name, headers) {
 function headers_(sh) {
   return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
 }
+// Add the initial Piano Technology department, or normalize existing application titles.
 function seedDepartment_(ss) {
   const sh = ss.getSheetByName('Departments');
   if (sh.getLastRow() > 1) {
@@ -527,6 +546,7 @@ function seedDepartment_(ss) {
     'Submit an internship opportunity for Piano Technology students.', 'Piano Technology Internship Opportunities',
     'Sign in with your NBSS Google account to browse opportunities.', '', true, false, '', '', '']);
 }
+// Apply consistent header formatting and column sizing to database tabs.
 function formatDatabase_(ss) {
   Object.keys(SHEETS).forEach(n => {
     const sh = ss.getSheetByName(n);
@@ -535,6 +555,7 @@ function formatDatabase_(ss) {
     sh.autoResizeColumns(1, Math.min(sh.getLastColumn(), 12));
   });
 }
+// Shared normalization, validation, serialization, and output-safety helpers.
 function normalizeId_(v) {
   return String(v || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
 }
