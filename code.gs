@@ -337,7 +337,7 @@ function handleGoogleOAuthCallback_(request) {
       '<!doctype html><html><head><meta charset="utf-8"><title>Sign-in complete</title></head>' +
       '<body style="font:16px/1.5 Arial,sans-serif;padding:24px">' +
       '<p>Google sign-in complete. Returning to the internship portal…</p>' +
-      '<p id="fallback"><a href="' + escapeHtml_(destination) + '" target="_blank" rel="noopener">Continue to the internship portal</a></p>' +
+      '<p id="fallback"><a href="' + escapeHtml_(destination) + '">Continue to the internship portal</a></p>' +
       '<script>' +
       'const message={type:"NBSS_OAUTH_COMPLETE",ticket:' + json_(ticket) + '};' +
       'const openerWindow=window.top.opener;' +
