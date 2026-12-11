@@ -523,17 +523,27 @@ function createStudentSessionToken_(email, departmentId) {
 function verifyStudentSessionToken_(token) {
   // Accept either the signed token itself or its URL-safe v1_ wrapper.
   // Decode here as well as in doGet so every validation path is covered.
-  const value = decodeStudentSessionUrlParam_(token);
+  const received = String(token || '');
+  const value = decodeStudentSessionUrlParam_(received);
 
   if (!value) {
-    throw new Error('The session token was not received by the server.');
+    throw new Error(
+      'The session token could not be decoded (received length: ' +
+      received.length + ', URL wrapper: ' +
+      (received.startsWith('v1_') ? 'yes' : 'no') + ').'
+    );
   }
 
   const parts = value.split('.');
   if (parts.length !== 2 ||
       !/^[A-Za-z0-9_-]+$/.test(parts[0]) ||
       !/^[A-Za-z0-9_-]+$/.test(parts[1])) {
-    throw new Error('The session token is incomplete or has an invalid format.');
+    throw new Error(
+      'The session token format is invalid (received length: ' +
+      received.length + ', decoded length: ' + value.length +
+      ', URL wrapper: ' + (received.startsWith('v1_') ? 'yes' : 'no') +
+      ', separator count: ' + (parts.length - 1) + ').'
+    );
   }
 
   const secret = PropertiesService.getScriptProperties()
