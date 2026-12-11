@@ -524,23 +524,33 @@ function verifyStudentSessionToken_(token) {
   // Accept either the signed token itself or its URL-safe v1_ wrapper.
   // Decode here as well as in doGet so every validation path is covered.
   const received = String(token || '');
-  let normalizedToken = received;
 
-  // Apps Script/client serialization can add more than one JSON-string
-  // layer. Unwrap string layers, with a strict limit, before URL decoding.
-  let jsonLayersRemoved = 0;
-  while (normalizedToken.startsWith('"') && jsonLayersRemoved < 6) {
-    try {
-      const parsed = JSON.parse(normalizedToken);
-      if (typeof parsed !== 'string' || parsed === normalizedToken) break;
-      normalizedToken = parsed;
-      jsonLayersRemoved++;
-    } catch (error) {
-      break;
+  // The ticket can arrive as JSON text. The URL-safe wrapper may itself
+  // contain another JSON-encoded ticket, so unwrap on both sides of decoding.
+  function unwrapJsonStringLayers_(input) {
+    let output = String(input || '');
+    let removed = 0;
+
+    while (output.startsWith('"') && removed < 12) {
+      try {
+        const parsed = JSON.parse(output);
+        if (typeof parsed !== 'string' || parsed === output) break;
+        output = parsed;
+        removed++;
+      } catch (error) {
+        break;
+      }
     }
+
+    return { value: output, layersRemoved: removed };
   }
 
-  const value = decodeStudentSessionUrlParam_(normalizedToken);
+  const beforeDecode = unwrapJsonStringLayers_(received);
+  const decodedToken = decodeStudentSessionUrlParam_(beforeDecode.value);
+  const afterDecode = unwrapJsonStringLayers_(decodedToken);
+  const value = afterDecode.value;
+  const jsonLayersRemoved =
+    beforeDecode.layersRemoved + afterDecode.layersRemoved;
 
   if (!value) {
     throw new Error(
@@ -566,7 +576,8 @@ function verifyStudentSessionToken_(token) {
     throw new Error(
       'The session token format is invalid (received length: ' +
       received.length + ', decoded length: ' + value.length +
-      ', URL wrapper: ' + (received.startsWith('v1_') ? 'yes' : 'no') +
+      ', JSON layers removed: ' + jsonLayersRemoved +
+      ', URL wrapper after normalization: ' + (beforeDecode.value.startsWith('v1_') ? 'yes' : 'no') +
       ', separator count: ' + (parts.length - 1) +
       ', payload length: ' + (parts[0] || '').length +
       ', signature length: ' + (parts[1] || '').length +
