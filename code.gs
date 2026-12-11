@@ -609,7 +609,18 @@ function getRows_(name) {
     .slice(1)
     .filter(row => row.some(value => value !== '' && value !== null))
     .map(row =>
-      Object.fromEntries(h.map((header, index) => [header, row[index]]))
+      Object.fromEntries(
+        h.map((header, index) => {
+          const value = row[index];
+
+          // Apps Script cannot return Date objects through google.script.run.
+          // Convert dates to strings before records are sent to the browser.
+          return [
+            header,
+            value instanceof Date ? formatDate_(value) : value
+          ];
+        })
+      )
     );
 }
 // Ensure a database tab exists and contains every required header.
