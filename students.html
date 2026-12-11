@@ -239,7 +239,7 @@
   <script>
     // Values supplied by the Apps Script template for this department and page.
     const departmentId = <?= JSON.stringify(departmentId) ?>;
-    const settings = <?= settingsJson ?>;
+    const settings = <?!= settingsJson ?>;
     const initialAuthTicket = <?= JSON.stringify(authTicket) ?>;
 
     // The ticket is issued by the OAuth callback and validated again by the server.
