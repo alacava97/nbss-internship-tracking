@@ -9,11 +9,12 @@
 </style></head>
 <body><main class="wrap">
 <header><p class="eyebrow">North Bennet Street School</p><h1 id="page-title"></h1><p id="page-intro" class="muted"></p></header>
-<section id="access" class="panel"><h2>Student access</h2><p class="muted">Access is limited to signed-in NBSS Google Workspace accounts. If prompted, choose your @nbss.edu account.</p><p id="access-status" class="status" role="status">Checking your NBSS account…</p></section>
+<section id="access" class="panel"><h2>Student access</h2><p class="muted">Sign in with your NBSS Google Workspace account to view current internship opportunities.</p><button id="google-signin" type="button">Sign in with Google</button><p id="access-status" class="status" role="status">Checking whether you are already signed in…</p></section>
 <section id="portal" class="hidden"><div class="panel"><h2>Internship opportunities</h2><p class="muted" id="welcome"></p><p class="muted">Contact the provider directly using the information in each listing to learn more and apply.</p><input id="search" placeholder="Search opportunities or locations"></div><div id="opportunity-cards" class="cards"></div></section>
 </main>
 <script>
 const departmentId=<?= JSON.stringify(departmentId) ?>;
+const signInUrl=<?= JSON.stringify(signInUrl) ?>;
 const settings=<?= settingsJson ?>;
 let portalData=null;
 const $=id=>document.getElementById(id);
@@ -21,6 +22,12 @@ $('page-title').textContent=settings['Student Page Title']||'Internship Opportun
 $('page-intro').textContent=settings['Student Page Intro']||'Sign in with your NBSS Google Workspace account to browse current opportunities.';
 function status(id,msg,type=''){ $(id).textContent=msg;$(id).className='status '+type; }
 function call(name,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||'Request failed.')))[name](...args));}
+function startGoogleSignIn() {
+  status('access-status','Opening Google sign-in…');
+  const returnUrl = encodeURIComponent(signInUrl);
+  window.top.location.href = 'https://accounts.google.com/AccountChooser?continue=' + returnUrl;
+}
+$('google-signin').addEventListener('click',startGoogleSignIn);
 function loadStudentPortal() {
   status('access-status','Checking your NBSS account…');
   call('getStudentOpportunities',departmentId).then(data=>{
