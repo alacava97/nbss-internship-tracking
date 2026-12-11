@@ -367,16 +367,32 @@
 
     // Keep the signed session in the URL so a page refresh restores it even
     // when Apps Script's sandbox does not retain browser storage.
+    function updatePortalUrl_(ticket) {
+      // Apps Script web apps run inside a sandboxed frame. Use its History API
+      // to update the actual web-app URL, not only the inner frame's URL.
+      google.script.url.getLocation(location => {
+        const parameters = Object.assign({}, location.parameter || {});
+
+        if (ticket) {
+          parameters.authTicket = ticket;
+        } else {
+          delete parameters.authTicket;
+        }
+
+        google.script.history.replace(
+          {},
+          parameters,
+          location.hash || ''
+        );
+      });
+    }
+
     function persistSessionInUrl_(ticket) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('authTicket', ticket);
-      window.history.replaceState({}, document.title, url.toString());
+      updatePortalUrl_(ticket);
     }
 
     function removeSessionFromUrl_() {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('authTicket');
-      window.history.replaceState({}, document.title, url.toString());
+      updatePortalUrl_('');
     }
 
     // Clear the saved session and return to the sign-in panel.
