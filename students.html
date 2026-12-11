@@ -453,9 +453,6 @@
         // Compensation, duration, and benefits.
         const tags = [
           opportunity.compensation,
-          opportunity.duration
-            ? opportunity.duration + ' ' + opportunity.durationUnit
-            : '',
           opportunity.housing ? 'Housing provided' : '',
           opportunity.meals ? 'Meals provided' : ''
         ].filter(Boolean);
@@ -472,7 +469,17 @@
         description.textContent = opportunity.description;
         card.appendChild(description);
 
-        // Start date, application deadline, and transportation requirement.
+        // Format ISO dates as MM/DD/YYYY for student-facing cards.
+        function displayDate(value) {
+          if (!value) return 'Not specified';
+
+          const match = String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+          if (!match) return value;
+
+          return match[2] + '/' + match[3] + '/' + match[1];
+        }
+
+        // Start date, duration, application deadline, and transportation requirement.
         const carLabels = {
           not_required: 'Not required',
           recommended: 'Recommended',
@@ -481,9 +488,14 @@
 
         const metadata = document.createElement('p');
         metadata.className = 'muted';
+        const duration = opportunity.duration
+          ? opportunity.duration + ' ' + opportunity.durationUnit
+          : 'Not specified';
+
         metadata.textContent =
-          'Start: ' + opportunity.startDate +
-          ' · Application deadline: ' + opportunity.deadline +
+          'Start: ' + displayDate(opportunity.startDate) +
+          ' · Duration: ' + duration +
+          ' · Application deadline: ' + displayDate(opportunity.deadline) +
           ' · Transportation: ' +
           (carLabels[opportunity.car] || opportunity.car);
 
