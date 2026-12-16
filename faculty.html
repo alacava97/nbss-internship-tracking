@@ -685,8 +685,8 @@ pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1200)});
     body.appendChild(information);
 
     const docs=el_('div',undefined,'documents');
-    String(item.documents||'').split(/\\r?\\n/).filter(Boolean).forEach(entry=>{
-      const match=entry.match(/^(.*?):\\s*(https:\\/\\/\\S+)$/);
+    String(item.documents||'').split(/\r?\n/).filter(Boolean).forEach(entry=>{
+      const match=entry.match(/^(.*?):\s*(https:\/\/\S+)$/);
       if(match){
         const a=el_('a',match[1]);
         a.href=match[2];
