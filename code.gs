@@ -19,7 +19,8 @@ const SHEETS = {
     'Show Supporting Documents to Students',
     'Supporting Documents Folder ID',
     'Provider Form URL',
-    'Student Portal URL'
+    'Student Portal URL',
+    'Faculty Portal URL'
   ],
   Internships: [
     'Submitted At',
@@ -232,7 +233,8 @@ function refreshDepartmentUrls_(ss) {
   const idCol = headers.indexOf('Department ID') + 1;
   const providerCol = headers.indexOf('Provider Form URL') + 1;
   const studentCol = headers.indexOf('Student Portal URL') + 1;
-  if (!idCol || !providerCol || !studentCol) {
+  const facultyCol = headers.indexOf('Faculty Portal URL') + 1;
+  if (!idCol || !providerCol || !studentCol || !facultyCol) {
     throw new Error('The Departments sheet is missing one or more required URL columns.');
   }
 
@@ -249,13 +251,16 @@ function refreshDepartmentUrls_(ss) {
     if (!rawId) {
       providerCell.clearContent();
       studentCell.clearContent();
+      sh.getRange(index + 2, facultyCol).clearContent();
       return;
     }
     const id = normalizeId_(rawId);
     const providerUrl = base + '?department=' + encodeURIComponent(id);
     const studentUrl = base + '?department=' + encodeURIComponent(id) + '&view=students';
+    const facultyUrl = base + '?department=' + encodeURIComponent(id) + '&view=faculty';
     providerCell.setRichTextValue(richLink(providerUrl));
     studentCell.setRichTextValue(richLink(studentUrl));
+    sh.getRange(index + 2, facultyCol).setRichTextValue(richLink(facultyUrl));
     updated++;
   });
   return updated;
@@ -613,6 +618,7 @@ function getDepartmentManagementData(ticket) {
       publicListingsEnabled: truth_(dept['Public Listings Enabled']),
       providerUrl: String(dept['Provider Form URL'] || ''),
       studentUrl: String(dept['Student Portal URL'] || ''),
+      facultyUrl: String(dept['Faculty Portal URL'] || ''),
       faculty: facultyByDepartment[id] || []
     };
   });
