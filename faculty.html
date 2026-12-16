@@ -233,32 +233,36 @@
       padding:18px 22px;
     }
 
-    .meta {
+    .information-list {
+      margin:0;
+    }
+
+    .information-row {
       display:grid;
-      grid-template-columns:repeat(3,minmax(0,1fr));
-      gap:12px;
-      margin:0 0 16px;
+      grid-template-columns:minmax(145px, 220px) minmax(0, 1fr);
+      gap:14px;
+      padding:8px 0;
+      border-bottom:1px solid var(--line);
     }
 
-    .meta div {
-      padding:10px 12px;
-      background:#f5f8f7;
-      border-radius:7px;
-    }
+    .information-row:first-child { padding-top:0; }
+    .information-row dt { color:var(--muted); font-weight:700; }
+    .information-row dd { margin:0; overflow-wrap:anywhere; }
+    .information-row .description { white-space:pre-wrap; }
 
-    .meta strong {
-      display:block;
-      font-size:.78rem;
-      color:var(--muted);
-      text-transform:uppercase;
-      letter-spacing:.04em;
+    .internship > summary {
+      list-style:none;
+      display:flex;
     }
-
-    .meta span {
-      display:block;
-      margin-top:3px;
-      overflow-wrap:anywhere;
+    .internship > summary::-webkit-details-marker { display:none; }
+    .internship > summary::after {
+      content:'▸';
+      margin-left:auto;
+      align-self:center;
+      color:var(--brand);
+      font-size:1.2rem;
     }
+    .internship[open] > summary::after { content:'▾'; }
 
     .pill {
       display:inline-block;
@@ -356,8 +360,9 @@
       text-align:left;
     }
 
-    .meta {
-      grid-template-columns:repeat(2,minmax(0,1fr));
+    .information-row {
+      grid-template-columns:1fr;
+      gap:2px;
     }
 
     .toolbar select {
@@ -608,58 +613,103 @@ pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1200)});
   }
 
   
-  function renderCard_(item){
-    const card=el_('article',undefined,'internship'),head=el_('div',undefined,'card-head'),heading=el_('div');
-    const title=el_('h3',item.provider||'Internship opportunity'),sub=el_('p',(item.location||'Location not provided')+' · Starts '+(item.startDate||'Not specified'),'muted');
-    const status=item.reviewStatus||'Pending',pill=el_('span',status,'pill '+status.toLowerCase());
-    heading.append(title,sub);head.append(heading,pill);card.appendChild(head);
-    const body=el_('div',undefined,'card-body'),meta=el_('div',undefined,'meta');
-    [['Duration',(item.duration||'—')+' '+(item.durationUnit||'')],['Number of interns',item.internCount||'—'],['Compensation',item.compensation||'—'],['Transportation',( {
-      required:'Car required',recommended:'Car recommended',not_required:'Car not required',
-    }
-
-    [item.car]||item.car||'—')],['Application deadline',item.deadline||'—'],['Student portal',item.published?'Published':'Not published']].forEach(pair=> {
-      const cell=el_('div'),strong=el_('strong',pair[0]),value=el_('span',pair[1]);
-      cell.append(strong,value);
-      meta.appendChild(cell);
-    }
-
-    );
-    body.appendChild(meta);
-    const details=document.createElement('details'),summary=el_('summary','View full submission'),content=el_('div');content.style.marginTop='14px';
-    [['Description',item.description],['Provider contact',item.contactName],['Contact email',item.contactEmail],['Housing provided',item.housing?'Yes':'No'],['Meals provided',item.meals?'Yes':'No'],['Overtime available',item.overtimeAvailable?'Yes':'No'],['Review notes',item.reviewNotes||'None']].forEach(pair=> {
-      const block=el_('p');
-      block.append(el_('strong',pair[0]+': '),document.createTextNode(pair[1]||'—'));
-      content.appendChild(block);
-    }
-);
-    const docs=el_('div',undefined,'documents');String(item.documents||'').split(/\r?\n/).filter(Boolean).forEach(entry=>{
-    const match=entry.match(/^(.*?):\s*(https:\/\/\S+)$/);if(match) {
-      const a=el_('a',match[1]);
-      a.href=match[2];
-      a.target='_blank';
-      a.rel='noopener';
-      docs.appendChild(a);
-    }
-else docs.appendChild(el_('p',entry))}
-    );
-    if(docs.childNodes.length) {
-      content.appendChild(el_('strong','Supporting documents'));
-      content.appendChild(docs);
-    }
-
-    details.append(summary,content);body.appendChild(details);
-    const review=el_('div',undefined,'review'),label=el_('label','Faculty review notes');const notes=document.createElement('textarea');notes.value=item.reviewNotes||'';notes.maxLength=4000;label.appendChild(notes);review.appendChild(label);
-    const actions=el_('div',undefined,'actions');
-    const approve=el_('button','Approve and publish');approve.addEventListener('click',()=>saveReview_(item,'Approved',notes,approve));
-    const decline=el_('button','Decline');decline.className='danger';decline.addEventListener('click',()=>saveReview_(item,'Declined',notes,decline));
-    const pending=el_('button','Return to pending');pending.className='secondary';pending.addEventListener('click',()=>saveReview_(item,'Pending',notes,pending));
-    actions.append(approve,decline,pending);review.appendChild(actions);
-    const reviewMeta=item.reviewedBy?el_('p','Last reviewed by '+item.reviewedBy+(item.reviewedAt?' · '+item.reviewedAt:''),'muted'):null;if(reviewMeta)review.appendChild(reviewMeta);
-    body.appendChild(review);card.append(head,body);return card;
+  function formatCompensation_(item) {
+    if (item.compensation === 'Unpaid') return 'Unpaid';
+    const amount = Number(item.compensation);
+    if (!Number.isFinite(amount)) return item.compensation || 'Not specified';
+    const formatted = '$' + amount.toLocaleString('en-US', {maximumFractionDigits: 2});
+    const frequency = String(item.compensationFrequency || '').toLowerCase();
+    const suffix = frequency === 'hourly' ? '/hr' : frequency === 'weekly' ? '/wk' : frequency === 'monthly' ? '/mo' : '';
+    return formatted + suffix;
   }
 
-  
+  function renderCard_(item){
+    const card=el_('details',undefined,'internship');
+    const head=el_('summary',undefined,'card-head');
+    const heading=el_('div');
+    const title=el_('h3',item.provider||'Internship opportunity');
+    const sub=el_('p',(item.location||'Location not provided')+' · Starts '+(item.startDate||'Not specified'),'muted');
+    const status=item.reviewStatus||'Pending';
+    const pill=el_('span',status,'pill '+status.toLowerCase());
+    heading.append(title,sub);
+    head.append(heading,pill);
+    card.appendChild(head);
+
+    const body=el_('div',undefined,'card-body');
+    const information=el_('dl',undefined,'information-list');
+    const rows=[
+      ['Start date',item.startDate],
+      ['Duration',(item.duration||'—')+' '+(item.durationUnit||'')],
+      ['Number of interns',item.internCount],
+      ['Compensation',formatCompensation_(item)],
+      ['Transportation',({required:'Car required',recommended:'Car recommended',not_required:'Car not required'}[item.car]||item.car||'—')],
+      ['Application deadline',item.deadline],
+      ['Housing provided',item.housing?'Yes':'No'],
+      ['Meals provided',item.meals?'Yes':'No'],
+      ['Overtime available',item.overtimeAvailable?'Yes':'No'],
+      ['Provider contact',item.contactName],
+      ['Contact email',item.contactEmail],
+      ['Description',item.description],
+      ['Review notes',item.reviewNotes||'None']
+    ];
+    rows.forEach(([label,value])=>{
+      const row=el_('div',undefined,'information-row');
+      const term=el_('dt',label);
+      const detail=el_('dd',value==null||value===''?'—':String(value));
+      if(label==='Description') detail.className='description';
+      row.append(term,detail);
+      information.appendChild(row);
+    });
+    body.appendChild(information);
+
+    const docs=el_('div',undefined,'documents');
+    String(item.documents||'').split(/\\r?\\n/).filter(Boolean).forEach(entry=>{
+      const match=entry.match(/^(.*?):\\s*(https:\\/\\/\\S+)$/);
+      if(match){
+        const a=el_('a',match[1]);
+        a.href=match[2];
+        a.target='_blank';
+        a.rel='noopener';
+        docs.appendChild(a);
+      } else {
+        docs.appendChild(el_('p',entry));
+      }
+    });
+    if(docs.childNodes.length){
+      body.appendChild(el_('strong','Supporting documents'));
+      body.appendChild(docs);
+    }
+
+    const review=el_('div',undefined,'review');
+    const label=el_('label','Faculty review notes');
+    const notes=document.createElement('textarea');
+    notes.value=item.reviewNotes||'';
+    notes.maxLength=4000;
+    label.appendChild(notes);
+    review.appendChild(label);
+
+    const actions=el_('div',undefined,'actions');
+    const approve=el_('button','Approve and publish');
+    approve.type='button';
+    approve.addEventListener('click',()=>saveReview_(item,'Approved',notes,approve));
+    const decline=el_('button','Decline');
+    decline.type='button';
+    decline.className='danger';
+    decline.addEventListener('click',()=>saveReview_(item,'Declined',notes,decline));
+    const pending=el_('button','Return to pending');
+    pending.type='button';
+    pending.className='secondary';
+    pending.addEventListener('click',()=>saveReview_(item,'Pending',notes,pending));
+    actions.append(approve,decline,pending);
+    review.appendChild(actions);
+
+    const reviewMeta=item.reviewedBy?el_('p','Last reviewed by '+item.reviewedBy+(item.reviewedAt?' · '+item.reviewedAt:''),'muted'):null;
+    if(reviewMeta) review.appendChild(reviewMeta);
+    body.appendChild(review);
+    card.appendChild(body);
+    return card;
+  }
+
   function saveReview_(item,decision,notes,button){
     if(!confirm(decision==='Approved'?'Approve this internship and publish it to students?':decision==='Declined'?'Decline this internship?':'Return this internship to pending review?'))return;
     const buttons=button.parentElement.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
