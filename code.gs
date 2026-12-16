@@ -627,15 +627,24 @@ function getDepartmentManagementData(ticket) {
 function saveDepartment(ticket, data) {
   requireAdministrator_(ticket);
   if (!data || typeof data !== 'object') throw new Error('Department information is required.');
-  const id = String(data.id || '').trim().toLowerCase();
+
   const name = String(data.name || '').trim();
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error('Department ID must use lowercase letters, numbers, and single hyphens.');
   if (!name || name.length > 120) throw new Error('Enter a department name of no more than 120 characters.');
+
+  // Existing departments retain their stable ID when renamed so internship
+  // and faculty records remain linked. New IDs are generated from the name.
+  const existingId = normalizeId_(data.existingId || '');
+  const id = existingId || normalizeId_(name);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+    throw new Error('The department name must contain at least one letter or number.');
+  }
+
   const contactEmail = normalizeEmail_(data.contactEmail || '');
   webAppUrl_();
   if (contactEmail && (!validEmail_(contactEmail) || !contactEmail.endsWith(STUDENT_EMAIL_DOMAIN))) {
     throw new Error('Contact email must be a valid @nbss.edu address.');
   }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -643,19 +652,29 @@ function saveDepartment(ticket, data) {
     validateDepartments_(spreadsheet);
     const sh = spreadsheet.getSheetByName('Departments');
     const headers = headers_(sh);
+    const idIndex = headers.indexOf('Department ID');
     const rows = sh.getDataRange().getValues();
     let rowNo = 0;
     let matchingRows = 0;
-    for (let i = 1;
-     i < rows.length;
-     i++) {
-      const existingId = normalizeId_(rows[i][headers.indexOf('Department ID')]);
-      if (existingId === id) {
+
+    for (let i = 1; i < rows.length; i++) {
+      const rowId = normalizeId_(rows[i][idIndex]);
+      if (rowId === id) {
         matchingRows++;
         rowNo = i + 1;
       }
     }
-    if (matchingRows > 1) throw new Error('This department ID already appears more than once. Repair the duplicate rows before saving.');
+
+    if (matchingRows > 1) {
+      throw new Error('This department ID already appears more than once. Repair the duplicate rows before saving.');
+    }
+    if (existingId && !rowNo) {
+      throw new Error('The department being edited could not be found. Refresh the page and try again.');
+    }
+    if (!existingId && rowNo) {
+      throw new Error('A department with this name already exists. Choose a different department name.');
+    }
+
     const existing = rowNo ? rows[rowNo - 1] : [];
     const record = {
       'Department ID': id,
@@ -667,14 +686,17 @@ function saveDepartment(ticket, data) {
     const output = headers.map((header, index) =>
       Object.prototype.hasOwnProperty.call(record, header) ? record[header] : (rowNo ? existing[index] : '')
     );
+
     if (rowNo) sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
     else sh.appendRow(output);
+
     validateDepartments_(spreadsheet);
     applyDepartmentIdValidation_(sh);
     refreshDepartmentUrls_(spreadsheet);
   } finally {
     lock.releaseLock();
   }
+
   return getDepartmentManagementData(ticket);
 }
 function saveDepartmentFaculty(ticket, departmentId, facultyEmails) {
