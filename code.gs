@@ -27,6 +27,8 @@ function initializeCentralDatabase() {
   });
   seedDepartment_(ss);
   seedAdministrator_(ss);
+  validateDepartments_(ss);
+  applyDepartmentIdValidation_(ss.getSheetByName('Departments'));
   refreshDepartmentUrls_(ss);
   formatDatabase_(ss);
   SpreadsheetApp.getUi().alert('Central internship database is ready in "' + ss.getName() + '".');
@@ -180,6 +182,9 @@ function refreshDepartmentUrls_(ss) {
 
 // Validate and save a new internship opportunity or update an existing one by edit token.
 function saveInternshipOpportunity(departmentId, data) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
   const dept = requireDepartment_(departmentId);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('No internship information was received.');
 
@@ -315,6 +320,7 @@ function saveInternshipOpportunity(departmentId, data) {
   const tokenExpiry = rowNo && expiryIndex != null && old[expiryIndex]
     ? old[expiryIndex]
     : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+  const editLink = portalUrl_(departmentId, { token:token });
 
   // All field, date, and file validation is complete before creating Drive files.
   const createdFiles = [];
@@ -353,11 +359,11 @@ function saveInternshipOpportunity(departmentId, data) {
       'Supporting Documents': docs.join('\n'),
       'Edit Token': token,
       'Edit Token Expires At': tokenExpiry,
+      'Edit Link': editLink,
       'Publish to Students': rowNo ? truth_(old[ix['Publish to Students']]) : false
     };
     const output = headers.map(header => {
       if (Object.prototype.hasOwnProperty.call(record, header)) return record[header];
-      if (header === 'Edit Link') return '';
       return rowNo && ix[header] != null ? old[ix[header]] : '';
     });
     if (rowNo) sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
@@ -365,16 +371,22 @@ function saveInternshipOpportunity(departmentId, data) {
       rowNo = sh.getLastRow() + 1;
       sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
     }
-    sh.getRange(rowNo, ix['Edit Link'] + 1).setValue(portalUrl_(departmentId, { token:token }));
+
   } catch (error) {
     createdFiles.forEach(file => { try { file.setTrashed(true); } catch (ignored) {} });
     throw error;
   }
 
+  let cleanupWarning = false;
+  if (removed.size) cleanupWarning = trashRemovedDocuments_(dept, Array.from(removed)) > 0;
   return {
     success: true,
-    message: editToken ? 'Your changes have been saved.' : 'Your submission has been recorded.'
+    message: (editToken ? 'Your changes have been saved.' : 'Your submission has been recorded.') +
+      (cleanupWarning ? ' One or more removed documents could not be moved to Drive trash; notify the administrator.' : '')
   };
+  } finally {
+    lock.releaseLock();
+  }
 }
 function getGoogleAuthorizationUrl(departmentId, flowId) {
   requireDepartment_(departmentId);
@@ -505,10 +517,15 @@ function saveDepartment(ticket, data) {
     const headers = headers_(sh);
     const rows = sh.getDataRange().getValues();
     let rowNo = 0;
+    let matchingRows = 0;
     for (let i = 1; i < rows.length; i++) {
       const existingId = normalizeId_(rows[i][headers.indexOf('Department ID')]);
-      if (existingId === id) { rowNo = i + 1; break; }
+      if (existingId === id) {
+        matchingRows++;
+        rowNo = i + 1;
+      }
     }
+    if (matchingRows > 1) throw new Error('This department ID already appears more than once. Repair the duplicate rows before saving.');
     const existing = rowNo ? rows[rowNo - 1] : [];
     const record = {
       'Department ID': id,
@@ -954,9 +971,14 @@ function getOpportunityByToken_(departmentId, token) {
   };
 }
 function getDepartment_(id) {
-  return getRows_('Departments').find(department =>
-    normalizeId_(department['Department ID']) === normalizeId_(id)
-  ) || null;
+  const normalized = normalizeId_(id);
+  const matches = getRows_('Departments').filter(department =>
+    normalizeId_(department['Department ID']) === normalized
+  );
+  if (matches.length > 1) {
+    throw new Error('Duplicate department IDs were found for "' + normalized + '". An administrator must repair the Departments sheet.');
+  }
+  return matches[0] || null;
 }
 function requireDepartment_(id) {
   const department = getDepartment_(id);
@@ -1060,6 +1082,98 @@ function seedAdministrator_(ss) {
     throw new Error('Could not determine the initializing NBSS account. Add an @nbss.edu email to the Administrators sheet before using Department Management.');
   }
   sh.appendRow([email, new Date()]);
+}
+
+// Reject blank, malformed, or duplicate department identifiers before portal routing is refreshed.
+function validateDepartments_(ss) {
+  const sh = ss.getSheetByName('Departments');
+  const headers = headers_(sh);
+  const idIndex = headers.indexOf('Department ID');
+  if (idIndex < 0) throw new Error('The Departments sheet is missing its Department ID column.');
+  const values = sh.getDataRange().getValues();
+  const seen = {};
+  const problems = [];
+
+  for (let i = 1; i < values.length; i++) {
+    const raw = String(values[i][idIndex] || '').trim();
+    if (!raw) continue;
+    const normalized = normalizeId_(raw);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(raw)) {
+      problems.push('row ' + (i + 1) + ': "' + raw + '" is not a valid lowercase department ID');
+      continue;
+    }
+    if (seen[normalized]) {
+      problems.push('rows ' + seen[normalized] + ' and ' + (i + 1) + ': duplicate ID "' + normalized + '"');
+    } else {
+      seen[normalized] = i + 1;
+    }
+  }
+  if (problems.length) {
+    throw new Error('Repair the following Department ID problems before initializing: ' + problems.join('; '));
+  }
+}
+
+// Apply a formula-based validation rule so spreadsheet edits cannot create duplicate or malformed IDs.
+function applyDepartmentIdValidation_(sh) {
+  const headers = headers_(sh);
+  const idColumn = headers.indexOf('Department ID') + 1;
+  if (idColumn < 1) throw new Error('The Departments sheet is missing its Department ID column.');
+  const columnLetter = columnLetter_(idColumn);
+  const cell = columnLetter + '2';
+  const formula = '=AND(REGEXMATCH(' + cell + ',"^[a-z0-9]+(-[a-z0-9]+)*$"),COUNTIF($' +
+    columnLetter + '$2:$' + columnLetter + ',' + cell + ')=1)';
+  const rule = SpreadsheetApp.newDataValidation()
+    .requireFormulaSatisfied(formula)
+    .setAllowInvalid(false)
+    .setHelpText('Use a unique lowercase ID containing letters, numbers, and single hyphens.')
+    .build();
+  sh.getRange(2, idColumn, Math.max(1, sh.getMaxRows() - 1), 1).setDataValidation(rule);
+}
+
+function columnLetter_(column) {
+  let value = Number(column);
+  let result = '';
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+  return result;
+}
+
+// Move removed files to trash only if they are in the owning department's document folder.
+function trashRemovedDocuments_(department, entries) {
+  const folderId = String(department['Supporting Documents Folder ID'] || '');
+  if (!folderId) return entries.length;
+  let failures = 0;
+
+  entries.forEach(entry => {
+    const match = String(entry).match(/https?:\/\/(?:drive|docs)\.google\.com\/[^\s]*?(?:\/d\/|[?&]id=)([A-Za-z0-9_-]+)/i);
+    if (!match) {
+      failures++;
+      return;
+    }
+    try {
+      const file = DriveApp.getFileById(match[1]);
+      const parents = file.getParents();
+      let belongsToDepartment = false;
+      while (parents.hasNext()) {
+        if (parents.next().getId() === folderId) {
+          belongsToDepartment = true;
+          break;
+        }
+      }
+      if (!belongsToDepartment) {
+        failures++;
+        return;
+      }
+      file.setTrashed(true);
+    } catch (error) {
+      failures++;
+      Logger.log('Could not trash removed supporting document: ' + error.message);
+    }
+  });
+  return failures;
 }
 
 // Add the initial Piano Technology department, or normalize existing application titles.
