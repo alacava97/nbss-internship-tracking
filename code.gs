@@ -114,7 +114,15 @@ function doGet(e) {
         .setTitle('Department Management')
         .addMetaTag('viewport', 'width=device-width, initial-scale=1');
     }
-    const id = normalizeId_(p.department || '');
+    // A bare /exec URL has no department context; show a helpful message
+    // instead of attempting to look up an empty department ID.
+    if (!String(p.department || '').trim()) {
+      return HtmlService.createHtmlOutput(
+        'Welcome to the NBSS Internship Portal. Use the department-specific link provided by your department.'
+      ).setTitle('NBSS Internship Portal');
+    }
+
+    const id = normalizeId_(p.department);
     const dept = getDepartment_(id);
     if (!dept || !truth_(dept.Active)) {
       return HtmlService.createHtmlOutput(
@@ -1048,9 +1056,15 @@ function getOpportunityByToken_(departmentId, token) {
 }
 function getDepartment_(id) {
   const normalized = normalizeId_(id);
-  const matches = getRows_('Departments').filter(department =>
-    normalizeId_(department['Department ID']) === normalized
-  );
+
+  // Empty IDs are never valid department identifiers and must not match
+  // blank rows in the Departments sheet.
+  if (!normalized) return null;
+
+  const matches = getRows_('Departments').filter(department => {
+    const departmentId = normalizeId_(department['Department ID']);
+    return departmentId && departmentId === normalized;
+  });
   if (matches.length > 1) {
     throw new Error('Duplicate department IDs were found for "' + normalized + '". An administrator must repair the Departments sheet.');
   }
