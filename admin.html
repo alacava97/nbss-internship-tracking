@@ -210,7 +210,30 @@
   function clearTicket_() { try { localStorage.removeItem(SESSION_KEY);
    } catch(e) {} }
   function call(name,...args) {
-    return new Promise((resolve,reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(error => reject(new Error(error.message || 'Request failed.')))[name](...args));
+    return new Promise((resolve,reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        const error = new Error('The server is taking too long to respond. Check the Apps Script execution log, then retry without signing in again.');
+        error.code = 'CLIENT_TIMEOUT';
+        reject(error);
+      }, 30000);
+      const runner = google.script.run
+        .withSuccessHandler(result => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          resolve(result);
+        })
+        .withFailureHandler(failure => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          reject(new Error(failure && failure.message ? failure.message : 'Request failed.'));
+        });
+      runner[name](...args);
+    });
   }
   function status(id,message,type='') { $(id).textContent=message;
    $(id).className='status '+type;
@@ -285,11 +308,13 @@
       $('signed-in-email').textContent='Signed in as '+data.email;
       render_();
     }).catch(error=>{
-      ticket='';
-       clearTicket_();
-       state=null;
+      state=null;
       $('management').classList.add('hidden');
-       $('sign-in').classList.remove('hidden');
+      $('sign-in').classList.remove('hidden');
+      if (error.code !== 'CLIENT_TIMEOUT') {
+        ticket='';
+        clearTicket_();
+      }
       status('sign-in-status',error.message,'error');
     });
   }
