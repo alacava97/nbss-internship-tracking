@@ -493,7 +493,7 @@
       const save=document.createElement('button');
       save.type='button';
       save.textContent='Save faculty assignments';
-      save.addEventListener('click',()=>saveFaculty_(dept.id,Array.from(facultyInputs.querySelectorAll('input')).map(input=>input.value),save));
+      save.addEventListener('click',()=>saveFaculty_(dept.name,Array.from(facultyInputs.querySelectorAll('input')).map(input=>input.value),save));
       facultyActions.appendChild(save);
       section.appendChild(facultyActions);
       const help=document.createElement('p');
