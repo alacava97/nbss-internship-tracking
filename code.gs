@@ -770,7 +770,7 @@ function requireFaculty_(ticket, departmentId) {
 function getFacultyDepartmentData(ticket, departmentId) {
   const session = requireFaculty_(ticket,departmentId);
   const opportunities = getRows_('Internships').filter(row => normalizeId_(row['Department ID']) === normalizeId_(departmentId)).map(row => ({
-    id:String(row['Opportunity ID'] || ''), provider:String(row['Opportunity Provider'] || ''), location:String(row.Location || ''),
+    id:String(row['Opportunity ID'] || ''), editUrl:String(row['Edit Link'] || ''), provider:String(row['Opportunity Provider'] || ''), location:String(row.Location || ''),
     startDate:formatDate_(row['Start Date']), duration:String(row.Duration || ''), durationUnit:String(row['Duration Unit'] || ''),
     internCount:String(row['Number of Interns'] || ''), housing:truth_(row['Housing Provided']), meals:truth_(row['Meals Provided']),
     car:String(row['Car Requirement'] || ''), compensation:truth_(row['Unpaid Internship']) ? 'Unpaid' : String(row['Compensation Amount (USD)'] || 'Not specified'), compensationFrequency:String(row['Compensation Frequency'] || ''),
