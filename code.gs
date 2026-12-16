@@ -773,7 +773,7 @@ function getFacultyDepartmentData(ticket, departmentId) {
     id:String(row['Opportunity ID'] || ''), provider:String(row['Opportunity Provider'] || ''), location:String(row.Location || ''),
     startDate:formatDate_(row['Start Date']), duration:String(row.Duration || ''), durationUnit:String(row['Duration Unit'] || ''),
     internCount:String(row['Number of Interns'] || ''), housing:truth_(row['Housing Provided']), meals:truth_(row['Meals Provided']),
-    car:String(row['Car Requirement'] || ''), compensation:truth_(row['Unpaid Internship']) ? 'Unpaid' : String(row['Compensation Amount (USD)'] || 'Not specified'),
+    car:String(row['Car Requirement'] || ''), compensation:truth_(row['Unpaid Internship']) ? 'Unpaid' : String(row['Compensation Amount (USD)'] || 'Not specified'), compensationFrequency:String(row['Compensation Frequency'] || ''),
     overtimeAvailable:truth_(row['Overtime Available']), deadline:formatDate_(row['Application Deadline']),
     contactName:String(row['Provider Contact Name'] || ''), contactEmail:String(row['Provider Contact Email'] || ''),
     description:String(row['Internship Description'] || ''), documents:String(row['Supporting Documents'] || ''),
