@@ -5,7 +5,7 @@ const STUDENT_EMAIL_DOMAIN = '@nbss.edu';
 // Database tab names and their required column headers.
 const SHEETS = {
   Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID','Provider Form URL','Student Portal URL'],
-  Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Link','Publish to Students'],
+  Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Token Expires At','Edit Link','Publish to Students'],
 };
 
 // Add the database maintenance command to the bound spreadsheet menu.
@@ -87,7 +87,7 @@ function doGet(e) {
       }
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
-      t.authTicket = decodeStudentSessionUrlParam_(p.authTicket);
+      t.authTicket = ''; // Session credentials are never accepted from URL parameters.
       t.settingsJson = json_(settings);
       return t.evaluate()
         .setTitle(settings['Student Page Title'])
@@ -192,130 +192,188 @@ function refreshDepartmentUrls_(ss) {
 // Validate and save a new internship opportunity or update an existing one by edit token.
 function saveInternshipOpportunity(departmentId, data) {
   const dept = requireDepartment_(departmentId);
-  if (!data || typeof data !== 'object') throw new Error('No internship information was received.');
-  const requiredFields = [
-    'provider',
-    'contact_name',
-    'contact_email',
-    'description',
-    'location',
-    'start_date',
-    'duration',
-    'duration_unit',
-    'intern_count',
-    'application_deadline',
-    'car_requirement'
-  ];
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('No internship information was received.');
 
-  requiredFields.forEach(field => {
-    if (data[field] == null || String(data[field]).trim() === '') {
+  const required = ['provider','contact_name','contact_email','description','location','start_date','duration','duration_unit','intern_count','application_deadline','car_requirement'];
+  required.forEach(field => {
+    if ((typeof data[field] !== 'string' && typeof data[field] !== 'number') || String(data[field]).trim() === '') {
       throw new Error('Please complete all required fields.');
     }
   });
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.contact_email))) throw new Error('Enter a valid contact email.');
-  if (!['days', 'weeks', 'months'].includes(String(data.duration_unit))) throw new Error('Select a valid internship duration unit.');
-  if (!Number.isInteger(Number(data.duration)) || Number(data.duration) < 1) throw new Error('Enter a valid internship duration.');
-  if (!Number.isInteger(Number(data.intern_count)) || Number(data.intern_count) < 1) throw new Error('Enter a valid number of interns.');
-  if (!['not_required', 'recommended', 'required'].includes(String(data.car_requirement))) throw new Error('Select a valid car requirement.');
+
+  const textLimits = { provider:200, contact_name:160, contact_email:254, description:12000, location:200 };
+  Object.keys(textLimits).forEach(field => {
+    if (String(data[field]).length > textLimits[field]) throw new Error('One or more text fields exceed the permitted length.');
+  });
+  const email = normalizeEmail_(data.contact_email);
+  if (!validEmail_(email)) throw new Error('Enter a valid contact email.');
+  if (!['days','weeks','months'].includes(String(data.duration_unit))) throw new Error('Select a valid internship duration unit.');
+  if (!Number.isInteger(Number(data.duration)) || Number(data.duration) < 1 || Number(data.duration) > 3650) throw new Error('Enter a valid internship duration.');
+  if (!Number.isInteger(Number(data.intern_count)) || Number(data.intern_count) < 1 || Number(data.intern_count) > 1000) throw new Error('Enter a valid number of interns.');
+  if (!['not_required','recommended','required'].includes(String(data.car_requirement))) throw new Error('Select a valid car requirement.');
+
+  ['housing_provided','meals_provided','unpaid','overtime_available'].forEach(field => {
+    if (typeof data[field] !== 'boolean') throw new Error('The submission contains an invalid checkbox value. Refresh the form and try again.');
+  });
   if (!data.unpaid) {
-    if (!['hourly', 'weekly', 'lump_sum'].includes(String(data.compensation_frequency))) throw new Error('Select a valid compensation period.');
+    if (!['hourly','weekly','lump_sum'].includes(String(data.compensation_frequency))) throw new Error('Select a valid compensation period.');
     if (data.compensation_amount === '' || data.compensation_amount == null ||
-        !Number.isFinite(Number(data.compensation_amount)) || Number(data.compensation_amount) < 0) {
+        !Number.isFinite(Number(data.compensation_amount)) || Number(data.compensation_amount) < 0 ||
+        Number(data.compensation_amount) > 10000000) {
       throw new Error('Enter a valid compensation amount or select Unpaid internship.');
     }
   }
-  const sh = db_().getSheetByName('Internships');
-  const headers = headers_(sh);
-  const rows = sh.getDataRange().getValues();
-  const ix = Object.fromEntries(
-    headers.map((header, index) => [header, index])
-  );
-  const token = String(data.edit_token || '') || Utilities.getUuid();
-  let rowNo = 0;
-  if (data.edit_token) {
-    for (let i=1;i<rows.length;i++) if (String(rows[i][ix['Edit Token']])===token && String(rows[i][ix['Department ID']])===normalizeId_(departmentId)) { rowNo=i+1; break; }
-    if (!rowNo) throw new Error('This edit link is invalid or has expired.');
-  }
-  const old = rowNo ? rows[rowNo-1] : [];
-  const priorDocs = String(old[ix['Supporting Documents']] || '')
-    .split(/\r?\n/)
-    .filter(Boolean);
-  const removed = new Set(
-    (data.remove_supporting_documents || []).map(String)
-  );
-  const docs = priorDocs.filter(document => !removed.has(document));
-  const uploads = Array.isArray(data.supporting_documents) ? data.supporting_documents : [];
-  if (!rowNo && !uploads.length) throw new Error('Attach at least one supporting document.');
-  uploads.forEach(f => {
-    if (!f || !f.name || !f.data) {
-      throw new Error('A supporting document could not be read.');
-    }
-    const folder = departmentFolder_(dept);
-    const blob = Utilities.newBlob(
-      Utilities.base64Decode(f.data),
-      f.mimeType || 'application/octet-stream',
-      f.name
-    );
-    const file = folder.createFile(blob);
-    docs.push(file.getName() + ': ' + file.getUrl());
-  });
-  const val = value => safeCell_(value);
-  const date = value => {
-    const v = value;
-    const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!m) {
-      throw new Error('Enter valid dates.');
-    }
-    const year = Number(m[1]);
-    const month = Number(m[2]);
-    const day = Number(m[3]);
+
+  function parseDate(value) {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) throw new Error('Enter valid dates.');
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
     const parsed = new Date(year, month - 1, day, 12);
     if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
       throw new Error('Enter valid dates.');
     }
     return parsed;
+  }
+  const startDate = parseDate(data.start_date);
+  const deadline = parseDate(data.application_deadline);
+
+  const sh = db_().getSheetByName('Internships');
+  const headers = headers_(sh);
+  const rows = sh.getDataRange().getValues();
+  const ix = Object.fromEntries(headers.map((header, index) => [header, index]));
+  const editToken = String(data.edit_token || '');
+  let rowNo = 0;
+  if (editToken) {
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][ix['Edit Token']]) === editToken &&
+          normalizeId_(rows[i][ix['Department ID']]) === normalizeId_(departmentId)) {
+        rowNo = i + 1;
+        break;
+      }
+    }
+    if (!rowNo) throw new Error('This edit link is invalid or has expired.');
+    const expiryIndex = ix['Edit Token Expires At'];
+    if (expiryIndex != null && rows[rowNo - 1][expiryIndex] &&
+        new Date(rows[rowNo - 1][expiryIndex]).getTime() <= Date.now()) {
+      throw new Error('This edit link has expired. Contact the department for assistance.');
+    }
+  }
+
+  const old = rowNo ? rows[rowNo - 1] : [];
+  const priorDocs = String(rowNo && old[ix['Supporting Documents']] || '').split(/\r?\n/).filter(Boolean);
+  const removedValues = data.remove_supporting_documents == null ? [] : data.remove_supporting_documents;
+  if (!Array.isArray(removedValues) || removedValues.some(value => typeof value !== 'string')) {
+    throw new Error('The document-removal request is invalid.');
+  }
+  const removed = new Set(removedValues);
+  if (removed.size && priorDocs.some(entry => removed.has(entry)) === false) {
+    throw new Error('The document-removal request contains an unrecognized document.');
+  }
+  const docs = priorDocs.filter(entry => !removed.has(entry));
+  const uploads = data.supporting_documents == null ? [] : data.supporting_documents;
+  if (!Array.isArray(uploads) || uploads.length > 10) throw new Error('You may attach no more than 10 documents at a time.');
+  if (!rowNo && !uploads.length) throw new Error('Attach at least one supporting document.');
+
+  const allowed = {
+    pdf: ['application/pdf'],
+    doc: ['application/msword','application/octet-stream'],
+    docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/octet-stream'],
+    txt: ['text/plain','application/octet-stream'],
+    rtf: ['application/rtf','text/rtf','application/octet-stream'],
+    jpg: ['image/jpeg'],
+    jpeg: ['image/jpeg'],
+    png: ['image/png']
   };
-  const record = {
-    'Submitted At': rowNo ? old[ix['Submitted At']] : new Date(),
-    'Department ID': normalizeId_(departmentId),
-    'Opportunity ID': rowNo ? old[ix['Opportunity ID']] : Utilities.getUuid(),
-    'Opportunity Provider': val(data.provider), 'Location': val(data.location),
-    'Start Date': date(data.start_date), 'Duration': Number(data.duration), 'Duration Unit': val(data.duration_unit),
-    'Number of Interns': Number(data.intern_count), 'Housing Provided': Boolean(data.housing_provided),
-    'Meals Provided': Boolean(data.meals_provided), 'Car Requirement': val(data.car_requirement),
-    'Compensation Frequency': data.unpaid ? '' : val(data.compensation_frequency),
-    'Compensation Amount (USD)': data.unpaid ? '' : Number(data.compensation_amount),
-    'Unpaid Internship': Boolean(data.unpaid), 'Overtime Available': Boolean(data.overtime_available),
-    'Application Deadline': date(data.application_deadline), 'Provider Contact Name': val(data.contact_name),
-    'Provider Contact Email': val(data.contact_email), 'Internship Description': val(data.description),
-    'Supporting Documents': docs.join('\n'), 'Edit Token': token,
-    'Publish to Students': rowNo ? truth_(old[ix['Publish to Students']]) : false
-  };
-  const output = headers.map(header => {
-    if (Object.prototype.hasOwnProperty.call(record, header)) {
-      return record[header];
+  let totalBytes = 0;
+  const validatedUploads = uploads.map(file => {
+    if (!file || typeof file.name !== 'string' || typeof file.data !== 'string') {
+      throw new Error('A supporting document could not be read.');
+    }
+    const name = file.name.trim();
+    const extensionMatch = name.toLowerCase().match(/\.([a-z0-9]+)$/);
+    const extension = extensionMatch && extensionMatch[1];
+    if (!extension || !allowed[extension] || name.length > 180 || /[\\/\r\n]/.test(name)) {
+      throw new Error('Unsupported document type or filename: ' + name);
+    }
+    const mimeType = String(file.mimeType || 'application/octet-stream').toLowerCase();
+    if (!allowed[extension].includes(mimeType)) throw new Error('The file type does not match its filename: ' + name);
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(file.data) || file.data.length % 4 === 1) {
+      throw new Error('A supporting document could not be decoded: ' + name);
+    }
+    let bytes;
+    try { bytes = Utilities.base64Decode(file.data); } catch (error) { throw new Error('A supporting document could not be decoded: ' + name); }
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Each supporting document must be smaller than 10 MB.');
+    totalBytes += bytes.length;
+    return { name:name, mimeType:mimeType, bytes:bytes };
+  });
+  if (totalBytes > 20 * 1024 * 1024) throw new Error('The combined size of supporting documents must be 20 MB or less.');
+
+  const token = editToken || Utilities.getUuid();
+  const expiryIndex = ix['Edit Token Expires At'];
+  const tokenExpiry = rowNo && expiryIndex != null && old[expiryIndex]
+    ? old[expiryIndex]
+    : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+
+  // All field, date, and file validation is complete before creating Drive files.
+  const createdFiles = [];
+  try {
+    if (validatedUploads.length) {
+      const folder = departmentFolder_(dept);
+      validatedUploads.forEach(upload => {
+        const file = folder.createFile(Utilities.newBlob(upload.bytes, upload.mimeType, upload.name));
+        file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+        createdFiles.push(file);
+        docs.push(file.getName() + ': ' + file.getUrl());
+      });
     }
 
-    if (header === 'Edit Link') return '';
-    return rowNo ? old[ix[header]] : '';
-  });
-  if (rowNo) {
-    sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
-  } else {
-    rowNo = sh.getLastRow() + 1;
-    sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
+    const record = {
+      'Submitted At': rowNo ? old[ix['Submitted At']] : new Date(),
+      'Department ID': normalizeId_(departmentId),
+      'Opportunity ID': rowNo ? old[ix['Opportunity ID']] : Utilities.getUuid(),
+      'Opportunity Provider': safeCell_(data.provider),
+      'Location': safeCell_(data.location),
+      'Start Date': startDate,
+      'Duration': Number(data.duration),
+      'Duration Unit': String(data.duration_unit),
+      'Number of Interns': Number(data.intern_count),
+      'Housing Provided': data.housing_provided,
+      'Meals Provided': data.meals_provided,
+      'Car Requirement': String(data.car_requirement),
+      'Compensation Frequency': data.unpaid ? '' : String(data.compensation_frequency),
+      'Compensation Amount (USD)': data.unpaid ? '' : Number(data.compensation_amount),
+      'Unpaid Internship': data.unpaid,
+      'Overtime Available': data.overtime_available,
+      'Application Deadline': deadline,
+      'Provider Contact Name': safeCell_(data.contact_name),
+      'Provider Contact Email': email,
+      'Internship Description': safeCell_(data.description),
+      'Supporting Documents': docs.join('\n'),
+      'Edit Token': token,
+      'Edit Token Expires At': tokenExpiry,
+      'Publish to Students': rowNo ? truth_(old[ix['Publish to Students']]) : false
+    };
+    const output = headers.map(header => {
+      if (Object.prototype.hasOwnProperty.call(record, header)) return record[header];
+      if (header === 'Edit Link') return '';
+      return rowNo && ix[header] != null ? old[ix[header]] : '';
+    });
+    if (rowNo) sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
+    else {
+      rowNo = sh.getLastRow() + 1;
+      sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
+    }
+    sh.getRange(rowNo, ix['Edit Link'] + 1).setValue(portalUrl_(departmentId, { token:token }));
+  } catch (error) {
+    createdFiles.forEach(file => { try { file.setTrashed(true); } catch (ignored) {} });
+    throw error;
   }
-  const link = portalUrl_(departmentId, { token: token });
-  sh.getRange(rowNo,ix['Edit Link']+1).setValue(link);
+
   return {
     success: true,
-    message: data.edit_token
-      ? 'Your changes have been saved.'
-      : 'Your submission has been recorded.'
+    message: editToken ? 'Your changes have been saved.' : 'Your submission has been recorded.'
   };
 }
-
-// Create a Google OAuth URL and associate it with the browser's sign-in flow.
 function getGoogleAuthorizationUrl(departmentId, flowId) {
   requireDepartment_(departmentId);
 
@@ -499,116 +557,94 @@ function oauthErrorPage_(message) {
 function createStudentSessionToken_(email, departmentId) {
   const properties = PropertiesService.getScriptProperties();
   let secret = properties.getProperty('NBSS_STUDENT_SESSION_SECRET');
-
   if (!secret) {
     secret = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid();
     properties.setProperty('NBSS_STUDENT_SESSION_SECRET', secret);
   }
 
+  const now = Date.now();
+  const expiresAt = now + 30 * 24 * 60 * 60 * 1000;
+  const sessionId = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   const session = {
+    sessionId: sessionId,
     email: normalizeEmail_(email),
     departmentId: normalizeId_(departmentId),
-    expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+    expiresAt: expiresAt
   };
 
-  const payload = base64UrlEncode_(JSON.stringify(session));
-  const signature = base64UrlEncode_(
-    Utilities.computeHmacSha256Signature(payload, secret)
-  );
+  properties.setProperty('NBSS_STUDENT_SESSION_' + sessionId, JSON.stringify({
+    email: session.email,
+    departmentId: session.departmentId,
+    expiresAt: expiresAt
+  }));
 
+  // Prune expired records so the script-property store does not grow indefinitely.
+  const all = properties.getProperties();
+  Object.keys(all).forEach(key => {
+    if (!key.startsWith('NBSS_STUDENT_SESSION_') || key === 'NBSS_STUDENT_SESSION_' + sessionId) return;
+    try {
+      const saved = JSON.parse(all[key]);
+      if (!saved.expiresAt || Number(saved.expiresAt) <= now) properties.deleteProperty(key);
+    } catch (error) {
+      properties.deleteProperty(key);
+    }
+  });
+
+  const payload = base64UrlEncode_(JSON.stringify(session));
+  const signature = base64UrlEncode_(Utilities.computeHmacSha256Signature(payload, secret));
   return payload + '.' + signature;
 }
-
-// Verify the token signature, expiry, and required session fields.
 function verifyStudentSessionToken_(token) {
-  // Accept either the signed token itself or its URL-safe v1_ wrapper.
-  // Decode here as well as in doGet so every validation path is covered.
-  const received = String(token || '');
-
-  // The ticket can arrive as JSON text. The URL-safe wrapper may itself
-  // contain another JSON-encoded ticket, so unwrap on both sides of decoding.
-  function unwrapJsonStringLayers_(input) {
-    let output = String(input || '');
-    let removed = 0;
-
-    while (output.startsWith('"') && removed < 12) {
-      try {
-        const parsed = JSON.parse(output);
-        if (typeof parsed !== 'string' || parsed === output) break;
-        output = parsed;
-        removed++;
-      } catch (error) {
-        break;
-      }
-    }
-
-    return { value: output, layersRemoved: removed };
-  }
-
-  const beforeDecode = unwrapJsonStringLayers_(received);
-  const decodedToken = decodeStudentSessionUrlParam_(beforeDecode.value);
-  const afterDecode = unwrapJsonStringLayers_(decodedToken);
-  const value = afterDecode.value;
-  const jsonLayersRemoved =
-    beforeDecode.layersRemoved + afterDecode.layersRemoved;
-
-  if (!value) {
-    throw new Error(
-      'Your sign-in has expired or could not be verified. Sign in again with your NBSS Google account.'
-    );
-  }
-
+  const value = String(token || '');
   const parts = value.split('.');
-  const payloadValid = parts.length === 2 &&
-    /^[A-Za-z0-9_-]+$/.test(parts[0]);
-  const signatureValid = parts.length === 2 &&
-    /^[A-Za-z0-9_-]+$/.test(parts[1]);
-
-  if (!payloadValid || !signatureValid) {
-    throw new Error(
-      'Your sign-in has expired or could not be verified. Sign in again with your NBSS Google account.'
-    );
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) {
+    throw new Error('Your sign-in has expired or could not be verified. Sign in again with your NBSS Google account.');
   }
 
-  const secret = PropertiesService.getScriptProperties()
-    .getProperty('NBSS_STUDENT_SESSION_SECRET');
+  const properties = PropertiesService.getScriptProperties();
+  const secret = properties.getProperty('NBSS_STUDENT_SESSION_SECRET');
+  if (!secret) throw new Error('Student sign-in is not configured. Contact the administrator.');
 
-  if (!secret) {
-    throw new Error('The student-session signing key is missing from Script Properties.');
-  }
-
-  const expectedSignature = base64UrlEncode_(
-    Utilities.computeHmacSha256Signature(parts[0], secret)
-  );
-
-  if (parts[1] !== expectedSignature) {
-    throw new Error('The session signature does not match. The signing key may have changed, or the URL token may have been altered.');
-  }
+  const expected = base64UrlEncode_(Utilities.computeHmacSha256Signature(parts[0], secret));
+  if (parts[1] !== expected) throw new Error('Your sign-in is invalid. Sign in again with your NBSS Google account.');
 
   let session;
-
   try {
-    session = JSON.parse(
-      Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0]))
-        .getDataAsString('UTF-8')
-    );
+    session = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString('UTF-8'));
   } catch (error) {
-    throw new Error('The session token payload could not be decoded.');
+    throw new Error('Your sign-in could not be verified. Sign in again with your NBSS Google account.');
   }
 
-  if (!session.email || !session.departmentId ||
-      !Number.isFinite(Number(session.expiresAt))) {
-    throw new Error('The session token is missing required account or department information.');
+  if (!session.sessionId || !session.email || !session.departmentId ||
+      !Number.isFinite(Number(session.expiresAt)) || Number(session.expiresAt) <= Date.now()) {
+    throw new Error('Your saved student session has expired. Sign in again with your NBSS Google account.');
   }
 
-  if (Number(session.expiresAt) <= Date.now()) {
-    throw new Error('The saved student session has expired. Sign in again with your NBSS Google account.');
+  const savedValue = properties.getProperty('NBSS_STUDENT_SESSION_' + session.sessionId);
+  if (!savedValue) throw new Error('Your student session has been signed out or revoked. Sign in again.');
+  let saved;
+  try { saved = JSON.parse(savedValue); } catch (error) { saved = null; }
+  if (!saved || saved.email !== session.email || saved.departmentId !== session.departmentId ||
+      Number(saved.expiresAt) !== Number(session.expiresAt) || Number(saved.expiresAt) <= Date.now()) {
+    throw new Error('Your student session is no longer active. Sign in again.');
   }
 
+  const email = normalizeEmail_(session.email);
+  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    throw new Error('Access is limited to verified @nbss.edu Google accounts.');
+  }
   return session;
 }
 
-// Encode strings or byte arrays as unpadded URL-safe Base64.
+// Revoke the current signed-in session when a student signs out.
+function revokeStudentSession(departmentId, authTicket) {
+  const session = verifyStudentSessionToken_(authTicket);
+  if (session.departmentId !== normalizeId_(departmentId)) {
+    throw new Error('This sign-in is not valid for this department.');
+  }
+  PropertiesService.getScriptProperties().deleteProperty('NBSS_STUDENT_SESSION_' + session.sessionId);
+  return true;
+}
 function base64UrlEncode_(value) {
   const bytes = typeof value === 'string'
     ? Utilities.newBlob(value, 'text/plain').getBytes()
@@ -663,12 +699,27 @@ function getStudentOpportunities(departmentId, authTicket) {
       description: String(r['Internship Description'] || ''),
       contactName: String(r['Provider Contact Name'] || ''),
       contactEmail: String(r['Provider Contact Email'] || ''),
-      documents: showDocuments ? String(r['Supporting Documents'] || '') : ''
+      documents: showDocuments ? ensureStudentDocumentAccess_(String(r['Supporting Documents'] || '')) : ''
     }));
   return {
     email: email,
     opportunities: opportunities
   };
+}
+
+// Grant view access to existing supporting documents only to accounts in the NBSS Workspace domain.
+function ensureStudentDocumentAccess_(documentList) {
+  const entries = String(documentList || '').split(/\r?\n/).filter(Boolean);
+  entries.forEach(entry => {
+    const match = entry.match(/https?:\/\/(?:drive|docs)\.google\.com\/[^\s]*?(?:\/d\/|[?&]id=)([A-Za-z0-9_-]+)/i);
+    if (!match) throw new Error('A supporting document link is malformed. Contact the department.');
+    try {
+      DriveApp.getFileById(match[1]).setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (error) {
+      throw new Error('A supporting document could not be shared with NBSS students. Contact the department administrator.');
+    }
+  });
+  return entries.join('\n');
 }
 
 // Load an opportunity for the provider form's secure edit-link workflow.
