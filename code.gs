@@ -643,9 +643,9 @@ function saveDepartment(ticket, data) {
     const record = {
       'Department ID': id,
       'Department Name': name,
-      'Active': data.active === true,
+      'Active': rowNo ? data.active === true : true,
       'Contact Email': contactEmail,
-      'Public Listings Enabled': data.publicListingsEnabled !== false
+      'Public Listings Enabled': rowNo ? data.publicListingsEnabled !== false : true
     };
     const output = headers.map((header, index) =>
       Object.prototype.hasOwnProperty.call(record, header) ? record[header] : (rowNo ? existing[index] : '')
