@@ -241,6 +241,13 @@
       padding:18px 22px;
     }
 
+    .edit-form-link {
+      display:inline-block;
+      margin:0 0 16px;
+      color:var(--brand);
+      font-weight:700;
+    }
+
     .information-list {
       margin:0;
     }
@@ -644,6 +651,13 @@ pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1200)});
     card.appendChild(head);
 
     const body=el_('div',undefined,'card-body');
+    if(item.editUrl) {
+      const editLink=el_('a','Open editable update form','edit-form-link');
+      editLink.href=item.editUrl;
+      editLink.target='_blank';
+      editLink.rel='noopener';
+      body.appendChild(editLink);
+    }
     const information=el_('dl',undefined,'information-list');
     const rows=[
       ['Start date',item.startDate],
