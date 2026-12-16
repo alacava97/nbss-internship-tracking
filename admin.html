@@ -97,6 +97,14 @@
     .department-heading h3 { margin-bottom: 3px; }
     .department-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .department-head-actions button { margin-top: 0; }
+    .department-head-actions .collapse-toggle {
+      width: 34px; min-width: 34px; min-height: 34px; margin: 0; padding: 0;
+      border: 0; border-radius: 6px; background: transparent; color: var(--brand-dark);
+      font-size: 1.55rem; line-height: 1; font-weight: 400;
+    }
+    .department-head-actions .collapse-toggle:hover:not(:disabled) {
+      background: var(--brand-soft); color: var(--brand-dark);
+    }
     .department-body { padding: 20px 22px 24px; }
     .department-body[hidden] { display: none; }
     .faculty-list, .admin-list { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
@@ -107,6 +115,11 @@
     .email-chip button { margin: 0; min-height: 30px; padding: 4px 9px; }
     .link { display: inline-block; overflow-wrap: anywhere; margin: 3px 16px 3px 0; color: var(--brand); font-weight: 700; }
     .faculty-inputs { display: grid; gap: 9px; }
+    .faculty-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .faculty-actions button { margin: 0; }
+    .account-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+    #signed-in-email { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+    #sign-out { flex: 0 0 auto; white-space: nowrap; margin: 0; padding: 8px 12px; min-height: 36px; }
     .section { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--line); }
     .actions { justify-content: flex-start; flex-wrap: wrap; }
     .help { font-size: .88rem; }
@@ -116,7 +129,9 @@
       .grid { grid-template-columns: 1fr; }
       .topline, .department-head { align-items: flex-start; flex-direction: column; }
       .department-head-actions { width: 100%; }
-      .department-head-actions button { flex: 1; }
+      .department-head-actions button:not(.collapse-toggle) { flex: 1; }
+      .account-actions { justify-content: space-between; width: 100%; }
+      #signed-in-email { text-align: left; }
       .email-row { align-items: stretch; flex-direction: column; }
       .email-row button { width: 100%; margin-top: 0; }
     }
@@ -144,7 +159,7 @@
     <section class="panel">
       <div class="topline">
         <div><h2>Departments</h2><p class="muted">Create departments and manage their faculty assignments.</p></div>
-        <div><span id="signed-in-email" class="muted"></span><br><button id="sign-out" class="secondary" type="button">Sign out</button></div>
+        <div class="account-actions"><span id="signed-in-email" class="muted"></span><button id="sign-out" class="secondary" type="button">Sign out</button></div>
       </div>
       <div class="actions" style="margin:12px 0"><button id="toggle-inactive-departments" class="secondary" type="button">Show inactive departments</button></div>
       <div id="departments"></div>
@@ -404,8 +419,8 @@
       edit.addEventListener('click',()=>editDepartment_(dept));
       const collapse=document.createElement('button');
       collapse.type='button';
-      collapse.className='secondary';
-      collapse.textContent='Collapse department';
+      collapse.className='collapse-toggle';
+      collapse.textContent='▾';
       collapse.setAttribute('aria-expanded','true');
       collapse.setAttribute('aria-label','Collapse '+dept.name+' panel');
       headActions.append(edit,collapse);
@@ -417,7 +432,7 @@
         const expanded=collapse.getAttribute('aria-expanded')==='true';
         collapse.setAttribute('aria-expanded',String(!expanded));
         body.hidden=expanded;
-        collapse.textContent=expanded?'Expand department':'Collapse department';
+        collapse.textContent=expanded?'▸':'▾';
         collapse.setAttribute('aria-label',(expanded?'Expand ':'Collapse ')+dept.name+' panel');
       });
       const links=document.createElement('p');
@@ -456,17 +471,20 @@
       };
       (dept.faculty.length ? dept.faculty : ['']).forEach(addFacultyInput);
       section.appendChild(facultyInputs);
+      const facultyActions=document.createElement('div');
+      facultyActions.className='faculty-actions';
       const addFaculty=document.createElement('button');
       addFaculty.type='button';
       addFaculty.className='secondary';
       addFaculty.textContent='New faculty member';
       addFaculty.addEventListener('click',()=>addFacultyInput(''));
-      section.appendChild(addFaculty);
+      facultyActions.appendChild(addFaculty);
       const save=document.createElement('button');
       save.type='button';
       save.textContent='Save faculty assignments';
       save.addEventListener('click',()=>saveFaculty_(dept.id,Array.from(facultyInputs.querySelectorAll('input')).map(input=>input.value),save));
-      section.appendChild(save);
+      facultyActions.appendChild(save);
+      section.appendChild(facultyActions);
       const help=document.createElement('p');
       help.className='help';
       help.textContent='Enter one email address per field. Add another field for each additional faculty member.';
