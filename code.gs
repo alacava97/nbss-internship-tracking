@@ -254,7 +254,7 @@ function saveInternshipOpportunity(departmentId, data) {
     if (!rowNo) throw new Error('This edit link is invalid or has expired.');
     const expiryIndex = ix['Edit Token Expires At'];
     if (expiryIndex != null && rows[rowNo - 1][expiryIndex] &&
-        new Date(rows[rowNo - 1][expiryIndex]).getTime() <= Date.now()) {
+        (!Number.isFinite(new Date(rows[rowNo - 1][expiryIndex]).getTime()) || new Date(rows[rowNo - 1][expiryIndex]).getTime() <= Date.now())) {
       throw new Error('This edit link has expired. Contact the department for assistance.');
     }
   }
@@ -310,7 +310,7 @@ function saveInternshipOpportunity(departmentId, data) {
     if (extension === 'png' && !startsWith([137,80,78,71,13,10,26,10])) throw new Error('The file contents do not appear to be a valid PNG image: ' + name);
     if (extension === 'doc' && !startsWith([208,207,17,224])) throw new Error('The file contents do not appear to be a valid Word document: ' + name);
     if (extension === 'docx' && !startsWith([80,75,3,4])) throw new Error('The file contents do not appear to be a valid DOCX document: ' + name);
-    if (extension === 'rtf' && !String.fromCharCode.apply(null, bytes.slice(0, 5)).startsWith('{\\\\rtf')) throw new Error('The file contents do not appear to be a valid RTF document: ' + name);
+    if (extension === 'rtf' && !String.fromCharCode.apply(null, bytes.slice(0, 5)).startsWith('{\\rtf')) throw new Error('The file contents do not appear to be a valid RTF document: ' + name);
     if (extension === 'txt' && bytes.some(byte => byte === 0)) throw new Error('Text files cannot contain binary data: ' + name);
     totalBytes += bytes.length;
     return { name:name, mimeType:mimeType, bytes:bytes };
@@ -330,8 +330,8 @@ function saveInternshipOpportunity(departmentId, data) {
       const folder = departmentFolder_(dept);
       validatedUploads.forEach(upload => {
         const file = folder.createFile(Utilities.newBlob(upload.bytes, upload.mimeType, upload.name));
-        file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
         createdFiles.push(file);
+        file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
         docs.push(file.getName() + ': ' + file.getUrl());
       });
     }
@@ -757,7 +757,7 @@ function getOpportunityByToken_(departmentId, token) {
   if (!expiry) {
     expiry = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
     if (expiryIndex >= 0) sh.getRange(rowNumber, expiryIndex + 1).setValue(expiry);
-  } else if (new Date(expiry).getTime() <= Date.now()) {
+  } else if (!Number.isFinite(new Date(expiry).getTime()) || new Date(expiry).getTime() <= Date.now()) {
     return null;
   }
 
