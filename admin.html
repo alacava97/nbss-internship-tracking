@@ -437,8 +437,7 @@
     }).catch(error=>status('department-status',error.message,'error'));
   });
   function saveFaculty_(id,value) {
-    const emails=value.split(/[\n,;
-    ]+/).map(item=>item.trim()).filter(Boolean);
+    const emails=value.split(/[\r\n,;]+/).map(item=>item.trim()).filter(Boolean);
     call('saveDepartmentFaculty',ticket,id,emails).then(result=>{state=result;
     render_();
     status('department-status','Faculty assignments saved.','success');
