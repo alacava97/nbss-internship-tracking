@@ -664,12 +664,14 @@
         detailGrid.className = 'detail-grid';
         addDetail(detailGrid, 'Start date', displayDate(opportunity.startDate));
         addDetail(detailGrid, 'Duration', duration);
+        addDetail(detailGrid, 'Number of interns', opportunity.internCount);
         addDetail(detailGrid, 'Application deadline', displayDate(opportunity.deadline));
         addDetail(
           detailGrid,
           'Transportation',
           carLabels[opportunity.car] || opportunity.car || 'Not specified'
         );
+        addDetail(detailGrid, 'Overtime', opportunity.overtimeAvailable ? 'Available' : 'Not available');
         details.appendChild(detailGrid);
 
         // Keep the opportunity description in its own section.
