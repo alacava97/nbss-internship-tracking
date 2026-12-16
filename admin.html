@@ -453,6 +453,14 @@
        a.className='link';
        links.appendChild(a);
        }
+      if(dept.facultyUrl) { const a=document.createElement('a');
+       a.href=dept.facultyUrl;
+       a.target='_blank';
+       a.rel='noopener';
+       a.textContent='Faculty portal';
+       a.className='link';
+       links.appendChild(a);
+       }
       body.appendChild(links);
       const section=document.createElement('div');
       section.className='section';
