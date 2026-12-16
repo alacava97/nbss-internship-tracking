@@ -337,11 +337,11 @@
     // Values supplied by the Apps Script template for this department and page.
     const departmentId = <?= JSON.stringify(departmentId) ?>;
     const settings = <?!= settingsJson ?>;
-    const initialAuthTicket = <?= JSON.stringify(authTicket) ?>;
+    const initialAuthTicket = ''; // Authentication tickets are never passed through URLs.
 
     // Persist the signed session token locally for reloads and later visits.
     const sessionStorageKey = 'nbss_student_session_' + departmentId;
-    let authTicket = initialAuthTicket || readSavedSession_();
+    let authTicket = readSavedSession_();
     let portalData = null;
 
     // Shortcuts and initial page setup.
@@ -373,46 +373,11 @@
       }
     }
 
-    // Keep the signed session in the URL so a page refresh restores it even
-    // when Apps Script's sandbox does not retain browser storage.
-    function updatePortalUrl_(ticket) {
-      // Apps Script web apps run inside a sandboxed frame. Use its History API
-      // to update the actual web-app URL, not only the inner frame's URL.
-      google.script.url.getLocation(location => {
-        const parameters = Object.assign({}, location.parameter || {});
-
-        if (ticket) {
-          // Wrap the signed token in URL-safe Base64 so punctuation in the
-          // token cannot be altered by the Apps Script history/query layer.
-          parameters.authTicket =
-            'v1_' + window.btoa(ticket)
-              .replace(/\+/g, '-')
-              .replace(/\//g, '_')
-              .replace(/=+$/g, '');
-        } else {
-          delete parameters.authTicket;
-        }
-
-        google.script.history.replace(
-          {},
-          parameters,
-          location.hash || ''
-        );
-      });
-    }
-
-    function persistSessionInUrl_(ticket) {
-      updatePortalUrl_(ticket);
-    }
-
-    function removeSessionFromUrl_() {
-      updatePortalUrl_('');
-    }
-
     // Clear the saved session and return to the sign-in panel.
     function signOut() {
       clearSavedSession_();
-      removeSessionFromUrl_();
+      const ticketToRevoke = authTicket;
+      if (ticketToRevoke) call('revokeStudentSession', departmentId, ticketToRevoke).catch(() => {});
       authTicket = '';
       portalData = null;
       $('portal').classList.add('hidden');
@@ -521,7 +486,6 @@
             activeFlowId = '';
             authTicket = ticket;
             saveSession_(ticket);
-            persistSessionInUrl_(ticket);
 
             loadStudentPortal();
             return;
@@ -565,12 +529,6 @@
     function loadStudentPortal() {
       if (!authTicket) return;
 
-      if (initialAuthTicket) {
-        saveSession_(authTicket);
-        // Keep authTicket in the URL so refreshing the portal preserves sign-in.
-        persistSessionInUrl_(authTicket);
-      }
-
       status('access-status', 'Verifying your NBSS account…');
 
       call('getStudentOpportunities', departmentId, authTicket)
@@ -586,15 +544,8 @@
           $('portal').classList.add('hidden');
           $('access').classList.remove('hidden');
 
-          const invalidSession =
-            /sign-in has expired|not valid for this department|access is limited to verified/i
-              .test(error.message);
-
-          if (invalidSession) {
-            clearSavedSession_();
-            authTicket = '';
-          }
-
+          clearSavedSession_();
+          authTicket = '';
           status('access-status', error.message, 'error');
         });
     }
