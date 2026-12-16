@@ -337,7 +337,6 @@
     // Values supplied by the Apps Script template for this department and page.
     const departmentId = <?= JSON.stringify(departmentId) ?>;
     const settings = <?!= settingsJson ?>;
-    const initialAuthTicket = ''; // Authentication tickets are never passed through URLs.
 
     // Persist the signed session token locally for reloads and later visits.
     const sessionStorageKey = 'nbss_student_session_' + departmentId;
