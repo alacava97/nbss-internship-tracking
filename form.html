@@ -19,7 +19,8 @@
         --focus: #e2b95f;
       }
 
-      * { box-sizing: border-box; }
+      * { box-sizing: border-box;
+       }
 
       body {
         margin: 0;
@@ -56,8 +57,12 @@
         font-weight: 600;
       }
 
-      h1 { margin: 0 0 8px; font-size: clamp(1.8rem, 4vw, 2.35rem); }
-      .intro { margin: 0 0 30px; color: var(--muted); }
+      h1 { margin: 0 0 8px;
+       font-size: clamp(1.8rem, 4vw, 2.35rem);
+       }
+      .intro { margin: 0 0 30px;
+       color: var(--muted);
+       }
 
       .form-grid {
         display: grid;
@@ -65,8 +70,10 @@
         gap: 20px 22px;
       }
 
-      .field { min-width: 0; }
-      .field.full { grid-column: 1 / -1; }
+      .field { min-width: 0;
+       }
+      .field.full { grid-column: 1 / -1;
+       }
 
       label, legend {
         display: block;
@@ -126,7 +133,9 @@
         border-radius: 3px;
       }
 
-      legend { padding: 0 7px; color: var(--brand-dark); }
+      legend { padding: 0 7px;
+       color: var(--brand-dark);
+       }
 
       .check-list {
         display: flex;
@@ -156,7 +165,8 @@
         align-items: end;
       }
 
-      .compensation-grid .check-option { min-height: 44px; }
+      .compensation-grid .check-option { min-height: 44px;
+       }
 
       .form-actions {
         margin-top: 30px;
@@ -205,16 +215,24 @@
         color: var(--muted);
       }
 
-      .form-status.success { color: var(--brand-dark); }
-      .form-status.error { color: #a12622; }
+      .form-status.success { color: var(--brand-dark);
+       }
+      .form-status.error { color: #a12622;
+       }
 
       @media (max-width: 600px) {
-        body { padding: 18px 12px; }
-        .container { padding: 26px 20px 30px; }
-        .form-grid, .compensation-grid { grid-template-columns: 1fr; }
-        .field.full { grid-column: auto; }
-        .inline-fields { grid-template-columns: minmax(0, 1fr) minmax(110px, 0.8fr); }
-        #submit-button { width: 100%; }
+        body { padding: 18px 12px;
+         }
+        .container { padding: 26px 20px 30px;
+         }
+        .form-grid, .compensation-grid { grid-template-columns: 1fr;
+         }
+        .field.full { grid-column: auto;
+         }
+        .inline-fields { grid-template-columns: minmax(0, 1fr) minmax(110px, 0.8fr);
+         }
+        #submit-button { width: 100%;
+         }
       }
     </style>
   </head>
