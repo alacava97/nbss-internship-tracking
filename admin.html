@@ -167,7 +167,6 @@
         <h3 id="department-form-title">Add department</h3>
         <form id="department-form">
           <div class="grid">
-            <div><label for="department-id">Department ID (generated)</label><input id="department-id" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="piano-technology" readonly><p class="help">Generated from the department name.</p></div>
             <div><label for="department-name">Department name</label><input id="department-name" required maxlength="120" placeholder="Piano Technology"></div>
             <div><label for="department-contact">Department contact email (optional)</label><input id="department-contact" type="email" placeholder="department@nbss.edu"></div>
           </div>
@@ -406,7 +405,7 @@
        title.textContent=dept.name;
       const sub=document.createElement('div');
        sub.className='muted';
-       sub.textContent=dept.id+' · '+(dept.active?'Active':'Inactive');
+       sub.textContent=dept.active?'Active':'Inactive';
       heading.append(title,sub);
        head.appendChild(heading);
       heading.className='department-heading';
@@ -510,8 +509,6 @@
   function editDepartment_(dept) {
     editingId=dept.id;
     $('department-form-title').textContent='Edit department';
-    $('department-id').value=dept.id;
-     $('department-id').disabled=true;
     $('department-name').value=dept.name;
      $('department-contact').value=dept.contactEmail;
     const activeButton=$('toggle-department-active');
@@ -525,7 +522,6 @@
   function resetDepartmentForm_() {
     editingId='';
      $('department-form').reset();
-     $('department-id').disabled=false;
     $('department-form-title').textContent='Add department';
     $('toggle-department-active').classList.add('hidden');
     $('cancel-edit').classList.add('hidden');
@@ -541,7 +537,7 @@
     const nextActive=!dept.active;
     const action=nextActive?'activate':'deactivate';
     if(!confirm('Are you sure you want to '+action+' '+dept.name+'?')) return;
-    const data={id:dept.id,name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:nextActive,publicListingsEnabled:true};
+    const data={existingId:dept.id,name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:nextActive,publicListingsEnabled:true};
     const activeButton=$('toggle-department-active');
     setButtonBusy_(activeButton,true,nextActive?'Activating…':'Deactivating…');
     call('saveDepartment',ticket,data).then(result=>{
@@ -551,13 +547,9 @@
       status('department-status','Department '+(nextActive?'activated':'deactivated')+'.','success');
     }).catch(error=>status('department-status',error.message,'error')).finally(()=>setButtonBusy_(activeButton,false));
   });
-  $('department-name').addEventListener('input',()=>{
-    if(editingId) return;
-    $('department-id').value=$('department-name').value.trim().toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'');
-  });
   $('department-form').addEventListener('submit',event=>{
     event.preventDefault();
-    const data={id:$('department-id').value.trim(),name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:editingId?state.departments.find(dept=>dept.id===editingId).active:true,publicListingsEnabled:$('department-public').checked};
+    const data={existingId:editingId,name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:editingId?state.departments.find(dept=>dept.id===editingId).active:true,publicListingsEnabled:true};
     setFormBusy_($('department-form'),true,'Saving…');
     call('saveDepartment',ticket,data).then(result=>{state=result;
     resetDepartmentForm_();
