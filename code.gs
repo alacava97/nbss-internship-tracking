@@ -756,7 +756,18 @@ function saveDepartmentFaculty(ticket, departmentName, facultyEmails) {
       if (duplicate) {
         throw new Error('The generated department ID is already in use. Rename the department before saving faculty.');
       }
-      departmentsSheet.getRange(match.rowNumber, idIndex + 1).setValue(id);
+      // Script writes can be rejected by the sheet's custom validation rule
+      // before its uniqueness formula recalculates. Validate uniqueness above,
+      // temporarily clear validation for this one cell, write the generated ID,
+      // then restore the standard column rule.
+      const idCell = departmentsSheet.getRange(match.rowNumber, idIndex + 1);
+      const validation = idCell.getDataValidation();
+      idCell.clearDataValidations();
+      try {
+        idCell.setValue(id);
+      } finally {
+        if (validation) idCell.setDataValidation(validation);
+      }
     }
 
     const facultySheet = spreadsheet.getSheetByName('Faculty');
