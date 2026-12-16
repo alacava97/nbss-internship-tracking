@@ -584,7 +584,10 @@ function getDepartmentManagementData(ticket) {
     if (email) facultyByDepartment[id].push(email);
   });
 
-  const departments = departmentRows.map(dept => {
+  const departments = departmentRows
+    // Blank spreadsheet rows are not department records.
+    .filter(dept => String(dept['Department ID'] || '').trim() !== '')
+    .map(dept => {
     const id = normalizeId_(dept['Department ID']);
     return {
       id: String(dept['Department ID'] || ''),
