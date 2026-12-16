@@ -806,6 +806,56 @@ function getFacultyDepartmentData(ticket, departmentId) {
       compensation: truth_(row['Unpaid Internship']) ? 'Unpaid' :
         (row['Compensation Amount (USD)'] !== '' && row['Compensation Amount (USD)'] != null
           ? '
+          ? '$' + Number(row['Compensation Amount (USD)']).toLocaleString('en-US', {maximumFractionDigits:2}) +
+            ({hourly:'/hr',weekly:'/wk',lump_sum:'/total'}[String(row['Compensation Frequency'] || '').toLowerCase()] || '')
+          : 'Not specified'),
+      unpaid: truth_(row['Unpaid Internship']),
+      compensationFrequency: String(row['Compensation Frequency'] || ''),
+      compensationAmount: String(row['Compensation Amount (USD)'] || ''),
+      overtimeAvailable: truth_(row['Overtime Available']),
+      deadline: formatDate_(row['Application Deadline']),
+      contactName: String(row['Provider Contact Name'] || ''),
+      contactEmail: String(row['Provider Contact Email'] || ''),
+      description: String(row['Internship Description'] || ''),
+      documents: String(row['Supporting Documents'] || ''),
+      reviewStatus: String(row['Faculty Review Status'] || 'Pending'),
+      reviewNotes: String(row['Faculty Review Notes'] || ''),
+      reviewedBy: String(row['Reviewed By'] || ''),
+      reviewedAt: formatDate_(row['Reviewed At']),
+      published: truth_(row['Publish to Students'])
+    }));
+  return {email:session.email, departmentId:normalizeId_(departmentId), opportunities:opportunities};
+}
+function updateFacultyReview(ticket, departmentId, opportunityId, decision, notes) {
+  const session = requireFaculty_(ticket, departmentId);
+  const status = String(decision || '');
+  if (!['Pending','Approved','Declined'].includes(status)) throw new Error('Select a valid review decision.');
+  const reviewNotes = String(notes || '').trim();
+  if (reviewNotes.length > 4000) throw new Error('Review notes must be 4,000 characters or fewer.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = db_().getSheetByName('Internships');
+    const headers = headers_(sh);
+    const rows = sh.getDataRange().getValues();
+    const ix = Object.fromEntries(headers.map((header,index)=>[header,index]));
+    let rowNo = 0;
+    for (let i=1;i<rows.length;i++) {
+      if (String(rows[i][ix['Opportunity ID']] || '') === String(opportunityId) &&
+          normalizeId_(rows[i][ix['Department ID']]) === normalizeId_(departmentId)) { rowNo=i+1; break; }
+    }
+    if (!rowNo) throw new Error('This internship could not be found in your department.');
+    sh.getRange(rowNo,ix['Faculty Review Status']+1).setValue(status);
+    sh.getRange(rowNo,ix['Faculty Review Notes']+1).setValue(reviewNotes);
+    sh.getRange(rowNo,ix['Reviewed By']+1).setValue(session.email);
+    sh.getRange(rowNo,ix['Reviewed At']+1).setValue(new Date());
+    // Approval is publication: approved opportunities immediately appear on the student portal.
+    sh.getRange(rowNo,ix['Publish to Students']+1).setValue(status === 'Approved');
+  } finally { lock.releaseLock(); }
+  return getFacultyDepartmentData(ticket,departmentId);
+}
+
+// The original portal page polls this endpoint instead of relying on popup window.opener.
 function getStudentOAuthResult(flowId) {
   const flow = String(flowId || '');
   if (!/^[A-Za-z0-9_-]{32,128}$/.test(flow)) return '';
