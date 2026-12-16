@@ -372,16 +372,28 @@
       }
     }
 
-    // Clear the saved session and return to the sign-in panel.
+    // Clear this browser's credential immediately and confirm server-side revocation.
     function signOut() {
-      clearSavedSession_();
       const ticketToRevoke = authTicket;
-      if (ticketToRevoke) call('revokeStudentSession', departmentId, ticketToRevoke).catch(() => {});
+      clearSavedSession_();
       authTicket = '';
       portalData = null;
       $('portal').classList.add('hidden');
       $('access').classList.remove('hidden');
-      status('access-status', 'You have signed out.');
+
+      if (!ticketToRevoke) {
+        status('access-status', 'You have signed out.');
+        return;
+      }
+
+      status('access-status', 'Signing out…');
+      call('revokeStudentSession', departmentId, ticketToRevoke)
+        .then(() => status('access-status', 'You have signed out.'))
+        .catch(() => status(
+          'access-status',
+          'You have signed out on this device, but server-side revocation could not be confirmed. Contact the administrator if this was a shared device.',
+          'error'
+        ));
     }
 
     $('page-title').textContent =
