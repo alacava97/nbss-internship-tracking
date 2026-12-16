@@ -29,9 +29,14 @@ function initializeCentralDatabase() {
   seedAdministrator_(ss);
   validateDepartments_(ss);
   applyDepartmentIdValidation_(ss.getSheetByName('Departments'));
-  refreshDepartmentUrls_(ss);
+  let urlWarning = '';
+  try {
+    refreshDepartmentUrls_(ss);
+  } catch (error) {
+    urlWarning = '\n\nDepartment URLs were not refreshed: ' + error.message + '\nDeploy the web app, then run Initialize / repair database again.';
+  }
   formatDatabase_(ss);
-  SpreadsheetApp.getUi().alert('Central internship database is ready in "' + ss.getName() + '".');
+  SpreadsheetApp.getUi().alert('Central internship database is ready in "' + ss.getName() + '".' + urlWarning);
   return ss.getUrl();
 }
 
@@ -153,34 +158,42 @@ function portalUrl_(departmentId, params) {
 // Write provider-form and student-portal hyperlinks into each department row.
 function refreshDepartmentUrls_(ss) {
   const sh = ss.getSheetByName('Departments');
-  if (!sh || sh.getLastRow() < 2) return;
+  if (!sh) throw new Error('The Departments sheet is missing.');
+  if (sh.getLastRow() < 2) return 0;
+
+  validateDepartments_(ss);
   const headers = headers_(sh);
   const idCol = headers.indexOf('Department ID') + 1;
   const providerCol = headers.indexOf('Provider Form URL') + 1;
   const studentCol = headers.indexOf('Student Portal URL') + 1;
-  let base;
-  try {
-    base = webAppUrl_();
-  } catch (err) {
-    return;
+  if (!idCol || !providerCol || !studentCol) {
+    throw new Error('The Departments sheet is missing one or more required URL columns.');
   }
-  for (let row = 2; row <= sh.getLastRow(); row++) {
-    const id = normalizeId_(sh.getRange(row, idCol).getValue());
-    if (!id) continue;
-    const providerUrl =
-      '"' + base + '?department="&ENCODEURL(A' + row + ')';
-    const studentUrl =
-      '"' + base + '?department="&ENCODEURL(A' + row + ')&"&view=students"';
-    sh.getRange(row, providerCol).setFormula(
-      '=HYPERLINK(' + providerUrl + ',' + providerUrl + ')'
-    );
-    sh.getRange(row, studentCol).setFormula(
-      '=HYPERLINK(' + studentUrl + ',' + studentUrl + ')'
-    );
-  }
-}
 
-// Validate and save a new internship opportunity or update an existing one by edit token.
+  // Fail visibly if there is no valid deployed /exec URL instead of leaving stale links in place.
+  const base = webAppUrl_();
+  const richLink = url => SpreadsheetApp.newRichTextValue().setText(url).setLinkUrl(url).build();
+  const values = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+  let updated = 0;
+
+  values.forEach((row, index) => {
+    const rawId = String(row[idCol - 1] || '').trim();
+    const providerCell = sh.getRange(index + 2, providerCol);
+    const studentCell = sh.getRange(index + 2, studentCol);
+    if (!rawId) {
+      providerCell.clearContent();
+      studentCell.clearContent();
+      return;
+    }
+    const id = normalizeId_(rawId);
+    const providerUrl = base + '?department=' + encodeURIComponent(id);
+    const studentUrl = base + '?department=' + encodeURIComponent(id) + '&view=students';
+    providerCell.setRichTextValue(richLink(providerUrl));
+    studentCell.setRichTextValue(richLink(studentUrl));
+    updated++;
+  });
+  return updated;
+}
 function saveInternshipOpportunity(departmentId, data) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -507,6 +520,7 @@ function saveDepartment(ticket, data) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error('Department ID must use lowercase letters, numbers, and single hyphens.');
   if (!name || name.length > 120) throw new Error('Enter a department name of no more than 120 characters.');
   const contactEmail = normalizeEmail_(data.contactEmail || '');
+  webAppUrl_();
   if (contactEmail && (!validEmail_(contactEmail) || !contactEmail.endsWith(STUDENT_EMAIL_DOMAIN))) {
     throw new Error('Contact email must be a valid @nbss.edu address.');
   }
@@ -882,6 +896,7 @@ function getStudentOpportunities(departmentId, authTicket) {
       duration: r['Duration'] || '',
       durationUnit: String(r['Duration Unit'] || ''),
       internCount: r['Number of Interns'] || '',
+      overtimeAvailable: truth_(r['Overtime Available']),
       housing: truth_(r['Housing Provided']),
       meals: truth_(r['Meals Provided']),
       car: String(r['Car Requirement'] || ''),
