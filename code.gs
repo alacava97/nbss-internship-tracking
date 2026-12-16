@@ -553,21 +553,54 @@ function isAdministrator_(email) {
 }
 function getDepartmentManagementData(ticket) {
   const session = requireAdministrator_(ticket);
-  const departments = getRows_('Departments').map(dept => ({
-    id: String(dept['Department ID'] || ''),
-    name: String(dept['Department Name'] || ''),
-    active: truth_(dept.Active),
-    contactEmail: String(dept['Contact Email'] || ''),
-    publicListingsEnabled: truth_(dept['Public Listings Enabled']),
-    providerUrl: String(dept['Provider Form URL'] || ''),
-    studentUrl: String(dept['Student Portal URL'] || ''),
-    faculty: getRows_('Faculty')
-      .filter(row => normalizeId_(row['Department ID']) === normalizeId_(dept['Department ID']))
-      .map(row => normalizeEmail_(row['Faculty Email']))
-  }));
+  const spreadsheet = db_();
+
+  // Read each table once. Avoid reopening the spreadsheet for every
+  // department while assembling the management page.
+  const readTable = name => {
+    const sheet = spreadsheet.getSheetByName(name);
+    if (!sheet) throw new Error('Missing database tab: ' + name);
+    const values = sheet.getDataRange().getValues();
+    if (values.length < 2) return [];
+    const headers = values[0];
+    return values.slice(1)
+      .filter(row => row.some(value => value !== '' && value !== null))
+      .map(row => Object.fromEntries(headers.map((header, index) => {
+        const value = row[index];
+        return [header, value instanceof Date ? formatDate_(value) : value];
+      })));
+  };
+
+  const departmentRows = readTable('Departments');
+  const facultyRows = readTable('Faculty');
+  const administratorRows = readTable('Administrators');
+  const facultyByDepartment = Object.create(null);
+
+  facultyRows.forEach(row => {
+    const id = normalizeId_(row['Department ID']);
+    if (!id) return;
+    if (!facultyByDepartment[id]) facultyByDepartment[id] = [];
+    const email = normalizeEmail_(row['Faculty Email']);
+    if (email) facultyByDepartment[id].push(email);
+  });
+
+  const departments = departmentRows.map(dept => {
+    const id = normalizeId_(dept['Department ID']);
+    return {
+      id: String(dept['Department ID'] || ''),
+      name: String(dept['Department Name'] || ''),
+      active: truth_(dept.Active),
+      contactEmail: String(dept['Contact Email'] || ''),
+      publicListingsEnabled: truth_(dept['Public Listings Enabled']),
+      providerUrl: String(dept['Provider Form URL'] || ''),
+      studentUrl: String(dept['Student Portal URL'] || ''),
+      faculty: facultyByDepartment[id] || []
+    };
+  });
+
   return {
     email: session.email,
-    administrators: getRows_('Administrators').map(row => normalizeEmail_(row.Email)).filter(Boolean).sort(),
+    administrators: administratorRows.map(row => normalizeEmail_(row.Email)).filter(Boolean).sort(),
     departments: departments
   };
 }
