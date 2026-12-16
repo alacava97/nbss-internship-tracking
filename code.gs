@@ -1,3 +1,5 @@
+// ============================================================================
+// CONFIGURATION
 // Script Properties used to locate the central database and deployed web app.
 const DB_PROPERTY = 'NBSS_CENTRAL_SPREADSHEET_ID';
 const WEB_APP_URL_PROPERTY = 'NBSS_WEB_APP_URL';
@@ -10,6 +12,8 @@ const SHEETS = {
   Faculty: ['Department ID','Faculty Email','Added At'],
 };
 
+// ============================================================================
+// SPREADSHEET INITIALIZATION
 // Add the database maintenance command to the bound spreadsheet menu.
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Internship Tracker')
@@ -54,6 +58,8 @@ function authorizeCentralSpreadsheetAccess() {
   Logger.log('Connected to central spreadsheet: ' + spreadsheet.getName());
 }
 
+// ============================================================================
+// WEB APP ROUTING AND DEPARTMENT URLS
 // Decode the URL-safe wrapper used for session tokens in the browser address bar.
 function doGet(e) {
   try {
@@ -251,7 +257,9 @@ function saveInternshipOpportunity(departmentId, data) {
   const editToken = String(data.edit_token || '');
   let rowNo = 0;
   if (editToken) {
-    for (let i = 1; i < rows.length; i++) {
+    for (let i = 1;
+     i < rows.length;
+     i++) {
       if (String(rows[i][ix['Edit Token']]) === editToken &&
           normalizeId_(rows[i][ix['Department ID']]) === normalizeId_(departmentId)) {
         rowNo = i + 1;
@@ -312,7 +320,9 @@ function saveInternshipOpportunity(departmentId, data) {
       throw new Error('A supporting document could not be decoded: ' + name);
     }
     let bytes;
-    try { bytes = Utilities.base64Decode(file.data); } catch (error) { throw new Error('A supporting document could not be decoded: ' + name); }
+    try { bytes = Utilities.base64Decode(file.data);
+     } catch (error) { throw new Error('A supporting document could not be decoded: ' + name);
+     }
     if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Each supporting document must be smaller than 10 MB.');
     const signature = bytes.slice(0, 8).map(byte => (byte + 256) % 256);
     const startsWith = prefix => prefix.every((byte, index) => signature[index] === byte);
@@ -386,7 +396,8 @@ function saveInternshipOpportunity(departmentId, data) {
     }
 
   } catch (error) {
-    createdFiles.forEach(file => { try { file.setTrashed(true); } catch (ignored) {} });
+    createdFiles.forEach(file => { try { file.setTrashed(true);
+     } catch (ignored) {} });
     throw error;
   }
 
@@ -534,7 +545,9 @@ function saveDepartment(ticket, data) {
     const rows = sh.getDataRange().getValues();
     let rowNo = 0;
     let matchingRows = 0;
-    for (let i = 1; i < rows.length; i++) {
+    for (let i = 1;
+     i < rows.length;
+     i++) {
       const existingId = normalizeId_(rows[i][headers.indexOf('Department ID')]);
       if (existingId === id) {
         matchingRows++;
@@ -836,7 +849,9 @@ function verifyStudentSessionToken_(token) {
   const savedValue = properties.getProperty('NBSS_STUDENT_SESSION_' + session.sessionId);
   if (!savedValue) throw new Error('Your student session has been signed out or revoked. Sign in again.');
   let saved;
-  try { saved = JSON.parse(savedValue); } catch (error) { saved = null; }
+  try { saved = JSON.parse(savedValue);
+   } catch (error) { saved = null;
+   }
   if (!saved || saved.email !== session.email || saved.departmentId !== session.departmentId ||
       Number(saved.expiresAt) !== Number(session.expiresAt) || Number(saved.expiresAt) <= Date.now()) {
     throw new Error('Your student session is no longer active. Sign in again.');
@@ -947,7 +962,9 @@ function getOpportunityByToken_(departmentId, token) {
   let rowNumber = 0;
   let row = null;
 
-  for (let i = 1; i < values.length; i++) {
+  for (let i = 1;
+   i < values.length;
+   i++) {
     if (String(values[i][tokenIndex]) === String(token) &&
         normalizeId_(values[i][departmentIndex]) === normalizeId_(departmentId)) {
       rowNumber = i + 1;
@@ -1029,7 +1046,9 @@ function departmentFolder_(d) {
   const rows = sh.getDataRange().getValues();
   const ix = rows[0].indexOf('Department ID');
   const fx = rows[0].indexOf('Supporting Documents Folder ID');
-  for (let i = 1; i < rows.length; i++) {
+  for (let i = 1;
+   i < rows.length;
+   i++) {
     if (normalizeId_(rows[i][ix]) === normalizeId_(d['Department ID'])) {
       sh.getRange(i + 1, fx + 1).setValue(folder.getId());
       break;
@@ -1113,7 +1132,9 @@ function validateDepartments_(ss) {
   const seen = Object.create(null);
   const problems = [];
 
-  for (let i = 1; i < values.length; i++) {
+  for (let i = 1;
+   i < values.length;
+   i++) {
     const raw = String(values[i][idIndex] || '').trim();
     if (!raw) continue;
     const normalized = normalizeId_(raw);
@@ -1202,7 +1223,9 @@ function seedDepartment_(ss) {
     const headers = headers_(sh);
     const titleCol = headers.indexOf('Application Title') + 1;
     const rows = sh.getDataRange().getValues();
-    for (let i = 1; i < rows.length; i++) {
+    for (let i = 1;
+     i < rows.length;
+     i++) {
       const current = String(rows[i][titleCol - 1] || '').trim();
       if (!current || current === 'Piano Technology Internship Opportunity' || /^update internship/i.test(current)) {
         sh.getRange(i + 1, titleCol).setValue('Submit an Internship Opportunity');
@@ -1253,5 +1276,6 @@ function formatDate_(v) {
   return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 function escapeHtml_(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;
+  ',"'":'&#39;'}[c]));
 }
