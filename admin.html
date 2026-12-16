@@ -125,6 +125,14 @@
      margin:6px 0;
      color:var(--brand);
      }
+    .faculty-toggle { width:100%;
+     margin-top:0;
+     text-align:left;
+     display:flex;
+     justify-content:space-between;
+     }
+    .faculty-content { padding-top:10px;
+     }
     .section { padding-top:18px;
      margin-top:18px;
      border-top:1px solid var(--line);
@@ -406,9 +414,20 @@
       body.appendChild(links);
       const section=document.createElement('div');
        section.className='section';
-      const label=document.createElement('h3');
-       label.textContent='Assigned faculty';
-       section.appendChild(label);
+      const facultyToggle=document.createElement('button');
+       facultyToggle.type='button';
+       facultyToggle.className='secondary faculty-toggle';
+       facultyToggle.setAttribute('aria-expanded','false');
+       facultyToggle.textContent='Assigned faculty ('+dept.faculty.length+')  +';
+      const facultyContent=document.createElement('div');
+       facultyContent.className='faculty-content hidden';
+      facultyToggle.addEventListener('click',()=>{
+        const expanded=facultyToggle.getAttribute('aria-expanded')==='true';
+        facultyToggle.setAttribute('aria-expanded',String(!expanded));
+        facultyContent.classList.toggle('hidden',expanded);
+        facultyToggle.textContent='Assigned faculty ('+dept.faculty.length+')  '+(expanded?'+':'−');
+      });
+       section.appendChild(facultyToggle);
       const facultyInputs=document.createElement('div');
        facultyInputs.className='faculty-inputs';
       const addFacultyInput=value=>{
@@ -420,22 +439,23 @@
         facultyInputs.appendChild(input);
       };
       (dept.faculty.length ? dept.faculty : ['']).forEach(addFacultyInput);
-      section.appendChild(facultyInputs);
+      facultyContent.appendChild(facultyInputs);
       const addFaculty=document.createElement('button');
        addFaculty.type='button';
        addFaculty.className='secondary';
        addFaculty.textContent='New faculty member';
       addFaculty.addEventListener('click',()=>addFacultyInput(''));
-       section.appendChild(addFaculty);
+       facultyContent.appendChild(addFaculty);
       const save=document.createElement('button');
        save.type='button';
        save.textContent='Save faculty assignments';
       save.addEventListener('click',()=>saveFaculty_(dept.id,Array.from(facultyInputs.querySelectorAll('input')).map(input=>input.value)));
-       section.appendChild(save);
+       facultyContent.appendChild(save);
       const help=document.createElement('p');
        help.className='help';
        help.textContent='Enter one email address per field. Add another field for each additional faculty member.';
-       section.appendChild(help);
+       facultyContent.appendChild(help);
+       section.appendChild(facultyContent);
       body.appendChild(section);
        card.appendChild(body);
        root.appendChild(card);
