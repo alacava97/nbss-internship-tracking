@@ -699,32 +699,95 @@ function saveDepartment(ticket, data) {
 
   return getDepartmentManagementData(ticket);
 }
-function saveDepartmentFaculty(ticket, departmentId, facultyEmails) {
+function saveDepartmentFaculty(ticket, departmentName, facultyEmails) {
   requireAdministrator_(ticket);
-  const id = String(departmentId || '').trim().toLowerCase();
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || !getDepartment_(id)) throw new Error('Select a valid department.');
-  if (!Array.isArray(facultyEmails) || facultyEmails.length > 100) throw new Error('The faculty list is invalid.');
+
+  // The browser identifies the department by its displayed name. Resolve its
+  // internal ID here so the page never needs to collect or supply that ID.
+  const name = String(departmentName || '').trim();
+  if (!name) throw new Error('A department must be selected.');
+
+  if (!Array.isArray(facultyEmails) || facultyEmails.length > 100) {
+    throw new Error('The faculty list is invalid.');
+  }
   const emails = facultyEmails.map(normalizeEmail_);
   if (emails.some(email => !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN))) {
     throw new Error('Every faculty member must have a valid @nbss.edu email address.');
   }
-  if (new Set(emails).size !== emails.length) throw new Error('Remove duplicate faculty email addresses.');
+  if (new Set(emails).size !== emails.length) {
+    throw new Error('Remove duplicate faculty email addresses.');
+  }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const sh = db_().getSheetByName('Faculty');
-    const values = sh.getDataRange().getValues();
+    const spreadsheet = db_();
+    const departmentsSheet = spreadsheet.getSheetByName('Departments');
+    const departmentHeaders = headers_(departmentsSheet);
+    const idIndex = departmentHeaders.indexOf('Department ID');
+    const nameIndex = departmentHeaders.indexOf('Department Name');
+    if (idIndex < 0 || nameIndex < 0) {
+      throw new Error('The Departments sheet is missing a required column. Run Initialize / Repair Sheet.');
+    }
+
+    const departmentRows = departmentsSheet.getDataRange().getValues();
+    const matches = [];
+    for (let i = 1; i < departmentRows.length; i++) {
+      if (String(departmentRows[i][nameIndex] || '').trim().toLowerCase() === name.toLowerCase()) {
+        matches.push({ rowNumber: i + 1, row: departmentRows[i] });
+      }
+    }
+    if (matches.length !== 1) {
+      throw new Error(matches.length
+        ? 'More than one department has this name. Repair the Departments sheet before saving faculty.'
+        : 'The selected department could not be found. Refresh the page and try again.');
+    }
+
+    const match = matches[0];
+    let id = normalizeId_(match.row[idIndex]);
+    if (!id) {
+      id = normalizeId_(name);
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+        throw new Error('The department name cannot be converted into a valid department ID.');
+      }
+      const duplicate = departmentRows.slice(1).some((row, index) =>
+        index + 2 !== match.rowNumber && normalizeId_(row[idIndex]) === id
+      );
+      if (duplicate) {
+        throw new Error('The generated department ID is already in use. Rename the department before saving faculty.');
+      }
+      departmentsSheet.getRange(match.rowNumber, idIndex + 1).setValue(id);
+    }
+
+    const facultySheet = spreadsheet.getSheetByName('Faculty');
+    if (!facultySheet) throw new Error('The Faculty sheet is missing. Run Initialize / Repair Sheet.');
+    const values = facultySheet.getDataRange().getValues();
     const headers = values[0];
-    const departmentIndex = headers.indexOf('Department ID');
+    const facultyDepartmentIndex = headers.indexOf('Department ID');
     const emailIndex = headers.indexOf('Faculty Email');
-    const retained = values.slice(1).filter(row => normalizeId_(row[departmentIndex]) !== id);
-    const output = retained.concat(emails.map(email => [id, email, new Date()]));
-    sh.clearContents();
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-    if (output.length) sh.getRange(2, 1, output.length, headers.length).setValues(output);
+    if (facultyDepartmentIndex < 0 || emailIndex < 0) {
+      throw new Error('The Faculty sheet is missing a required column. Run Initialize / Repair Sheet.');
+    }
+
+    const retained = values.slice(1).filter(row => normalizeId_(row[facultyDepartmentIndex]) !== id);
+    const output = retained.concat(emails.map(email => {
+      const row = new Array(headers.length).fill('');
+      row[facultyDepartmentIndex] = id;
+      row[emailIndex] = email;
+      const createdIndex = headers.indexOf('Created At');
+      if (createdIndex >= 0) row[createdIndex] = new Date();
+      return row;
+    }));
+
+    facultySheet.clearContents();
+    facultySheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    if (output.length) {
+      facultySheet.getRange(2, 1, output.length, headers.length).setValues(output);
+    }
   } finally {
     lock.releaseLock();
   }
+
   return getDepartmentManagementData(ticket);
 }
 function addAdministrator(ticket, emailValue) {
