@@ -576,7 +576,9 @@
       });
 
       if (!opportunities.length) {
-        root.textContent = 'No opportunities match your search.';
+        root.textContent = portalData.opportunities.length
+          ? 'No opportunities match your search.'
+          : 'There are currently no published internship opportunities for this department.';
         return;
       }
 
