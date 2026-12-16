@@ -615,7 +615,7 @@ pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1200)});
     heading.append(title,sub);head.append(heading,pill);card.appendChild(head);
     const body=el_('div',undefined,'card-body'),meta=el_('div',undefined,'meta');
     [['Duration',(item.duration||'—')+' '+(item.durationUnit||'')],['Number of interns',item.internCount||'—'],['Compensation',item.compensation||'—'],['Transportation',( {
-      required:'Car required',recommended:'Car recommended',not_required:'Car not required';
+      required:'Car required',recommended:'Car recommended',not_required:'Car not required',
     }
 
     [item.car]||item.car||'—')],['Application deadline',item.deadline||'—'],['Student portal',item.published?'Published':'Not published']].forEach(pair=> {
