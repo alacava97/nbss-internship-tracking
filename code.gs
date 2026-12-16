@@ -1495,30 +1495,8 @@ function updateFacultyReview(ticket, departmentId, opportunityId, decision, note
     sh.getRange(rowNo,ix['Faculty Review Notes']+1).setValue(reviewNotes);
     sh.getRange(rowNo,ix['Reviewed By']+1).setValue(session.email);
     sh.getRange(rowNo,ix['Reviewed At']+1).setValue(new Date());
-    if (status !== 'Approved') sh.getRange(rowNo,ix['Publish to Students']+1).setValue(false);
-  } finally { lock.releaseLock(); }
-  return getFacultyDepartmentData(ticket,departmentId);
-}
-function updateFacultyPublication(ticket, departmentId, opportunityId, publish) {
-  requireFaculty_(ticket, departmentId);
-  if (typeof publish !== 'boolean') throw new Error('The publication setting is invalid.');
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const sh = db_().getSheetByName('Internships');
-    const headers = headers_(sh);
-    const rows = sh.getDataRange().getValues();
-    const ix = Object.fromEntries(headers.map((header,index)=>[header,index]));
-    let rowNo = 0;
-    for (let i=1;i<rows.length;i++) {
-      if (String(rows[i][ix['Opportunity ID']] || '') === String(opportunityId) &&
-          normalizeId_(rows[i][ix['Department ID']]) === normalizeId_(departmentId)) { rowNo=i+1; break; }
-    }
-    if (!rowNo) throw new Error('This internship could not be found in your department.');
-    if (publish && String(rows[rowNo-1][ix['Faculty Review Status']] || 'Pending') !== 'Approved') {
-      throw new Error('Only approved internships can be published to students.');
-    }
-    sh.getRange(rowNo,ix['Publish to Students']+1).setValue(publish);
+    // Approval is publication: approved opportunities immediately appear on the student portal.
+    sh.getRange(rowNo,ix['Publish to Students']+1).setValue(status === 'Approved');
   } finally { lock.releaseLock(); }
   return getFacultyDepartmentData(ticket,departmentId);
 }
