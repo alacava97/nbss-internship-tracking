@@ -1016,7 +1016,7 @@ function departmentSettings_(d) {
     'Application Title': d['Application Title'] || n + ' Internship Opportunities',
     'Submission Page Intro': d['Submission Page Intro'] || 'Submit an internship opportunity for this department.',
     'Student Page Title': d['Student Page Title'] || n + ' Internship Opportunities',
-    'Student Page Intro': d['Student Page Intro'] || 'Enter your NBSS email address to browse published opportunities.',
+    'Student Page Intro': d['Student Page Intro'] || 'Sign in with your NBSS Google account to browse published opportunities.',
     'Contact Email': d['Contact Email'] || ''
   };
 }
