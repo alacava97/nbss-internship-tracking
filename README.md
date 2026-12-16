@@ -14,10 +14,10 @@ No Sheets add-on, Marketplace deployment, separate department spreadsheet, or se
 
 1. Create a new blank Google Spreadsheet in the NBSS Google Workspace account that should own the database.
 2. Open that spreadsheet and select Extensions → Apps Script. This creates the container-bound Apps Script project.
-3. In the Apps Script editor, replace `Code.gs` with the repository's `code.gs` contents. Add HTML files named exactly `form` and `students`, and paste in `form.html` and `students.html`.
+3. In the Apps Script editor, replace `Code.gs` with the repository's `code.gs` contents. Add HTML files named exactly `form`, `students`, and `admin`, and paste in `form.html`, `students.html`, and `admin.html`.
 4. Replace the manifest in Project Settings with `appsscript.json` (enable "Show appsscript.json manifest file in editor" first).
 5. Save, return to the spreadsheet, reload it, and choose Internship Tracker → Initialize / repair database. Approve the requested spreadsheet, Drive, and external-request permissions.
-6. The initializer creates the database tabs and seeds Piano Technology as the first department. Add other departments in the Departments tab.
+6. The initializer creates the database tabs, seeds Piano Technology as the first department, and adds the initializing NBSS account as the first Department Management administrator. Add other departments from Department Management.
 7. Deploy → New deployment → Web app:
    - Execute as: Me (the spreadsheet owner/deployment owner).
    - Who has access: Anyone. Provider forms remain public; student listings are protected separately by Google OAuth.
@@ -34,17 +34,21 @@ Each department has:
 - Provider edit link: generated after submission.
 - Student portal: `/exec?department=department-id&view=students`
 
-Administrators manage listings directly in the central spreadsheet:
-- Set `Publish to Students` to TRUE to publish an internship.
-- Add or deactivate departments in Departments.
+Administrators manage departments at the deployed web-app URL with `?view=admin`:
+- Add and edit departments, enable or deactivate them, and manage faculty email assignments.
+- Add or remove administrators. An administrator cannot revoke their own access, and the server prevents removing the final administrator.
+- The Departments, Faculty, and Administrators tabs remain the underlying central records.
+- Set `Publish to Students` to TRUE in the Internships tab to publish an internship.
 
 ## Tabs
 
 - Departments: department configuration and Drive folder IDs.
+- Faculty: department-to-faculty email assignments.
+- Administrators: email addresses authorized to access Department Management.
 - Internships: all provider-submitted opportunities.
 
 ## Security and deployment notes
 
 The web app executes as its deployment owner, who must retain access to the spreadsheet and Drive. Student sign-in uses the OAuth 2.0 authorization-code flow with a one-time state value, exchanges the code server-side, and verifies the Google account through Google's user-info endpoint. Access is limited to accounts with a verified email ending in `@nbss.edu`. Anyone can submit a provider form without signing in. Provider edit links are bearer links: anyone possessing one can edit the associated opportunity until the link expires 90 days after its first use or creation. Keep edit links private.
 
-Student sessions are signed, expire after 30 days, and are also checked against a server-side active-session record so sign-out revokes access immediately. Session credentials are stored in the browser's local storage and are never placed in portal URLs. Invalid sessions are cleared from local storage. Uploaded supporting documents are shared as view-only with the NBSS Workspace domain, not publicly. Provider uploads are validated on the server, limited to approved document formats, 10 MB per file, 20 MB total per submission, and 10 files per submission. The student portal displays published opportunities and provider contact information. Students contact providers and apply independently; the tracker does not collect applications or student records.
+Student and administrator sessions are signed, expire after 30 days, and are checked against a server-side active-session record. Department Management checks the current administrator list on every server request, so removing an administrator revokes their access immediately. The administrator list is initialized with the NBSS account that runs the spreadsheet initializer; administrators cannot remove their own address, and the server enforces a minimum of one administrator. Session credentials are stored in the browser's local storage and are never placed in portal URLs. Invalid sessions are cleared from local storage. Uploaded supporting documents are shared as view-only with the NBSS Workspace domain, not publicly. Provider uploads are validated on the server, limited to approved document formats, 10 MB per file, 20 MB total per submission, and 10 files per submission. The student portal displays published opportunities and provider contact information. Students contact providers and apply independently; the tracker does not collect applications or student records.
