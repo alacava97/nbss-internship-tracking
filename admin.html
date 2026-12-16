@@ -6,38 +6,139 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Department Management | NBSS Internship Tracker</title>
   <style>
-    :root { --ink:#263238; --muted:#5c6b70; --brand:#176b70; --dark:#105257; --paper:#fff; --page:#f4f3ef; --line:#d8dfdc; --danger:#a12622; }
-    * { box-sizing:border-box; }
-    body { margin:0; padding:30px 16px; background:var(--page); color:var(--ink); font:16px/1.5 Arial,sans-serif; }
-    .wrap { max-width:1100px; margin:auto; }
-    header,.panel,.department { background:var(--paper); border:1px solid var(--line); border-radius:5px; padding:24px; margin-bottom:18px; }
-    header { border-top:5px solid var(--brand); }
-    .eyebrow { margin:0 0 5px; color:var(--brand); font-size:.78rem; font-weight:bold; letter-spacing:.1em; text-transform:uppercase; }
-    h1,h2,h3 { color:var(--dark); font-family:Georgia,serif; }
-    h1 { margin:0 0 8px; } h2 { margin:0 0 14px; } h3 { margin:0; }
-    .muted,.help { color:var(--muted); }
-    .topline,.actions,.email-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
-    label { display:block; margin:12px 0 5px; font-weight:bold; }
-    input,textarea,button { font:inherit; }
-    input,textarea { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:3px; }
-    input[type=checkbox] { width:auto; }
-    button { margin-top:12px; padding:10px 16px; border:0; border-radius:3px; background:var(--brand); color:white; font-weight:bold; cursor:pointer; }
-    button.secondary { background:#e8efed; color:var(--dark); }
-    button.danger { background:#a12622; }
-    button:disabled { opacity:.55; cursor:wait; }
-    .hidden { display:none!important; }
-    .status { min-height:1.4em; margin:10px 0 0; }
-    .error { color:var(--danger); } .success { color:var(--dark); }
-    .department { padding:0; overflow:hidden; }
-    .department-head { padding:18px 22px; background:#fbfcfa; border-top:4px solid var(--brand); display:flex; justify-content:space-between; gap:12px; align-items:center; }
-    .department-body { padding:20px 22px; }
-    .faculty-list,.admin-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-    .email-chip { padding:6px 10px; background:#edf3f1; border:1px solid #d5e2dd; border-radius:4px; }
-    .link { display:block; overflow-wrap:anywhere; margin:6px 0; color:var(--brand); }
-    .section { padding-top:18px; margin-top:18px; border-top:1px solid var(--line); }
-    .inline-check { display:flex; align-items:center; gap:8px; margin-top:14px; font-weight:normal; }
-    @media(max-width:700px) { .grid { grid-template-columns:1fr; } .topline,.department-head { align-items:flex-start; flex-direction:column; } }
+    :root { --ink:#263238;
+     --muted:#5c6b70;
+     --brand:#176b70;
+     --dark:#105257;
+     --paper:#fff;
+     --page:#f4f3ef;
+     --line:#d8dfdc;
+     --danger:#a12622;
+     }
+    * { box-sizing:border-box;
+     }
+    body { margin:0;
+     padding:30px 16px;
+     background:var(--page);
+     color:var(--ink);
+     font:16px/1.5 Arial,sans-serif;
+     }
+    .wrap { max-width:1100px;
+     margin:auto;
+     }
+    header,.panel,.department { background:var(--paper);
+     border:1px solid var(--line);
+     border-radius:5px;
+     padding:24px;
+     margin-bottom:18px;
+     }
+    header { border-top:5px solid var(--brand);
+     }
+    .eyebrow { margin:0 0 5px;
+     color:var(--brand);
+     font-size:.78rem;
+     font-weight:bold;
+     letter-spacing:.1em;
+     text-transform:uppercase;
+     }
+    h1,h2,h3 { color:var(--dark);
+     font-family:Georgia,serif;
+     }
+    h1 { margin:0 0 8px;
+     } h2 { margin:0 0 14px;
+     } h3 { margin:0;
+     }
+    .muted,.help { color:var(--muted);
+     }
+    .topline,.actions,.email-row { display:flex;
+     align-items:center;
+     justify-content:space-between;
+     gap:12px;
+     }
+    .grid { display:grid;
+     grid-template-columns:repeat(2,minmax(0,1fr));
+     gap:14px;
+     }
+    label { display:block;
+     margin:12px 0 5px;
+     font-weight:bold;
+     }
+    input,textarea,button { font:inherit;
+     }
+    input,textarea { width:100%;
+     padding:10px 12px;
+     border:1px solid var(--line);
+     border-radius:3px;
+     }
+    input[type=checkbox] { width:auto;
+     }
+    button { margin-top:12px;
+     padding:10px 16px;
+     border:0;
+     border-radius:3px;
+     background:var(--brand);
+     color:white;
+     font-weight:bold;
+     cursor:pointer;
+     }
+    button.secondary { background:#e8efed;
+     color:var(--dark);
+     }
+    button.danger { background:#a12622;
+     }
+    button:disabled { opacity:.55;
+     cursor:wait;
+     }
+    .hidden { display:none!important;
+     }
+    .status { min-height:1.4em;
+     margin:10px 0 0;
+     }
+    .error { color:var(--danger);
+     } .success { color:var(--dark);
+     }
+    .department { padding:0;
+     overflow:hidden;
+     }
+    .department-head { padding:18px 22px;
+     background:#fbfcfa;
+     border-top:4px solid var(--brand);
+     display:flex;
+     justify-content:space-between;
+     gap:12px;
+     align-items:center;
+     }
+    .department-body { padding:20px 22px;
+     }
+    .faculty-list,.admin-list { display:flex;
+     flex-wrap:wrap;
+     gap:8px;
+     margin-top:10px;
+     }
+    .email-chip { padding:6px 10px;
+     background:#edf3f1;
+     border:1px solid #d5e2dd;
+     border-radius:4px;
+     }
+    .link { display:block;
+     overflow-wrap:anywhere;
+     margin:6px 0;
+     color:var(--brand);
+     }
+    .section { padding-top:18px;
+     margin-top:18px;
+     border-top:1px solid var(--line);
+     }
+    .inline-check { display:flex;
+     align-items:center;
+     gap:8px;
+     margin-top:14px;
+     font-weight:normal;
+     }
+    @media(max-width:700px) { .grid { grid-template-columns:1fr;
+     } .topline,.department-head { align-items:flex-start;
+     flex-direction:column;
+     } }
   </style>
 </head>
 <body>
@@ -91,21 +192,32 @@
   </div>
 </main>
 <script>
+  // ============================================================================
+  // ADMINISTRATOR SESSION AND PAGE STATE
   const SESSION_KEY = 'nbss_department_management_session';
   let ticket = readTicket_();
   let state = null;
   let editingId = '';
 
   const $ = id => document.getElementById(id);
-  function readTicket_() { try { return localStorage.getItem(SESSION_KEY) || ''; } catch(e) { return ''; } }
-  function saveTicket_(value) { try { localStorage.setItem(SESSION_KEY,value); return true; } catch(e) { return false; } }
-  function clearTicket_() { try { localStorage.removeItem(SESSION_KEY); } catch(e) {} }
+  function readTicket_() { try { return localStorage.getItem(SESSION_KEY) || '';
+   } catch(e) { return '';
+   } }
+  function saveTicket_(value) { try { localStorage.setItem(SESSION_KEY,value);
+   return true;
+   } catch(e) { return false;
+   } }
+  function clearTicket_() { try { localStorage.removeItem(SESSION_KEY);
+   } catch(e) {} }
   function call(name,...args) {
     return new Promise((resolve,reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(error => reject(new Error(error.message || 'Request failed.')))[name](...args));
   }
-  function status(id,message,type='') { $(id).textContent=message; $(id).className='status '+type; }
+  function status(id,message,type='') { $(id).textContent=message;
+   $(id).className='status '+type;
+   }
   function flowId_() {
-    const bytes=new Uint8Array(24); crypto.getRandomValues(bytes);
+    const bytes=new Uint8Array(24);
+     crypto.getRandomValues(bytes);
     return Array.from(bytes).map(v=>v.toString(16).padStart(2,'0')).join('');
   }
 
@@ -114,7 +226,9 @@
   function startSignIn_() {
     if(pollTimer) clearTimeout(pollTimer);
     authWindow=window.open('about:blank','nbssAdminSignIn','popup=yes,width=520,height=680,resizable=yes,scrollbars=yes');
-    if(!authWindow) { status('sign-in-status','Allow pop-ups for this site, then try again.','error'); return; }
+    if(!authWindow) { status('sign-in-status','Allow pop-ups for this site, then try again.','error');
+     return;
+     }
     activeFlow=flowId_();
     const flow=activeFlow;
     status('sign-in-status','Opening Google sign-in…');
@@ -124,7 +238,8 @@
       pollOAuth_(flow,0);
     }).catch(error=>{
       if(authWindow&&!authWindow.closed) authWindow.close();
-      authWindow=null; activeFlow='';
+      authWindow=null;
+       activeFlow='';
       status('sign-in-status',error.message,'error');
     });
   }
@@ -134,17 +249,32 @@
       if(result) {
         if(pollTimer) clearTimeout(pollTimer);
         if(authWindow&&!authWindow.closed) authWindow.close();
-        authWindow=null; activeFlow=''; ticket=result; saveTicket_(ticket); loadManagement_(); return;
+        authWindow=null;
+         activeFlow='';
+         ticket=result;
+         saveTicket_(ticket);
+         loadManagement_();
+         return;
       }
-      if(attempt>=300) { status('sign-in-status','Sign-in timed out. Try again.','error'); activeFlow=''; return; }
-      if(authWindow&&authWindow.closed&&attempt>10) { status('sign-in-status','The sign-in window closed before completion.','error'); activeFlow=''; return; }
+      if(attempt>=300) { status('sign-in-status','Sign-in timed out. Try again.','error');
+       activeFlow='';
+       return;
+       }
+      if(authWindow&&authWindow.closed&&attempt>10) { status('sign-in-status','The sign-in window closed before completion.','error');
+       activeFlow='';
+       return;
+       }
       pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1000);
     }).catch(error=>{
-      if(attempt>=300) { status('sign-in-status',error.message,'error'); activeFlow=''; return; }
+      if(attempt>=300) { status('sign-in-status',error.message,'error');
+       activeFlow='';
+       return;
+       }
       pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1200);
     });
   }
 
+  // Verify the saved administrator ticket before showing management controls.
   function loadManagement_() {
     if(!ticket) return;
     status('sign-in-status','Verifying administrator access…');
@@ -155,90 +285,180 @@
       $('signed-in-email').textContent='Signed in as '+data.email;
       render_();
     }).catch(error=>{
-      ticket=''; clearTicket_(); state=null;
-      $('management').classList.add('hidden'); $('sign-in').classList.remove('hidden');
+      ticket='';
+       clearTicket_();
+       state=null;
+      $('management').classList.add('hidden');
+       $('sign-in').classList.remove('hidden');
       status('sign-in-status',error.message,'error');
     });
   }
   $('sign-out').addEventListener('click',()=>{
-    ticket=''; state=null; clearTicket_();
-    $('management').classList.add('hidden'); $('sign-in').classList.remove('hidden');
+    ticket='';
+     state=null;
+     clearTicket_();
+    $('management').classList.add('hidden');
+     $('sign-in').classList.remove('hidden');
     status('sign-in-status','You have signed out.');
   });
 
+  // Render the department cards and administrator list from the latest server state.
   function render_() {
-    renderDepartments_(); renderAdministrators_();
+    renderDepartments_();
+     renderAdministrators_();
   }
   function renderAdministrators_() {
-    const root=$('administrator-list'); root.replaceChildren();
+    const root=$('administrator-list');
+     root.replaceChildren();
     state.administrators.forEach(email=>{
-      const item=document.createElement('div'); item.className='email-chip';
-      const label=document.createElement('span'); label.textContent=email; item.appendChild(label);
+      const item=document.createElement('div');
+       item.className='email-chip';
+      const label=document.createElement('span');
+       label.textContent=email;
+       item.appendChild(label);
       if(email!==state.email) {
-        const remove=document.createElement('button'); remove.type='button'; remove.className='danger'; remove.style.margin='0 0 0 8px'; remove.textContent='Remove';
-        remove.addEventListener('click',()=>removeAdministrator_(email)); item.appendChild(remove);
+        const remove=document.createElement('button');
+         remove.type='button';
+         remove.className='danger';
+         remove.style.margin='0 0 0 8px';
+         remove.textContent='Remove';
+        remove.addEventListener('click',()=>removeAdministrator_(email));
+         item.appendChild(remove);
       } else {
-        const current=document.createElement('span'); current.textContent=' (you)'; item.appendChild(current);
+        const current=document.createElement('span');
+         current.textContent=' (you)';
+         item.appendChild(current);
       }
       root.appendChild(item);
     });
   }
   function renderDepartments_() {
-    const root=$('departments'); root.replaceChildren();
-    if(!state.departments.length) { root.textContent='No departments have been created.'; return; }
+    const root=$('departments');
+     root.replaceChildren();
+    if(!state.departments.length) { root.textContent='No departments have been created.';
+     return;
+     }
     state.departments.forEach(dept=>{
-      const card=document.createElement('article'); card.className='department';
-      const head=document.createElement('div'); head.className='department-head';
-      const heading=document.createElement('div'); const title=document.createElement('h3'); title.textContent=dept.name;
-      const sub=document.createElement('div'); sub.className='muted'; sub.textContent=dept.id+' · '+(dept.active?'Active':'Inactive');
-      heading.append(title,sub); head.appendChild(heading);
-      const edit=document.createElement('button'); edit.type='button'; edit.className='secondary'; edit.textContent='Edit department';
-      edit.addEventListener('click',()=>editDepartment_(dept)); head.appendChild(edit); card.appendChild(head);
-      const body=document.createElement('div'); body.className='department-body';
-      const links=document.createElement('p'); links.className='help';
-      if(dept.providerUrl) { const a=document.createElement('a'); a.href=dept.providerUrl; a.target='_blank'; a.rel='noopener'; a.textContent='Provider form'; a.className='link'; links.appendChild(a); }
-      if(dept.studentUrl) { const a=document.createElement('a'); a.href=dept.studentUrl; a.target='_blank'; a.rel='noopener'; a.textContent='Student portal'; a.className='link'; links.appendChild(a); }
+      const card=document.createElement('article');
+       card.className='department';
+      const head=document.createElement('div');
+       head.className='department-head';
+      const heading=document.createElement('div');
+       const title=document.createElement('h3');
+       title.textContent=dept.name;
+      const sub=document.createElement('div');
+       sub.className='muted';
+       sub.textContent=dept.id+' · '+(dept.active?'Active':'Inactive');
+      heading.append(title,sub);
+       head.appendChild(heading);
+      const edit=document.createElement('button');
+       edit.type='button';
+       edit.className='secondary';
+       edit.textContent='Edit department';
+      edit.addEventListener('click',()=>editDepartment_(dept));
+       head.appendChild(edit);
+       card.appendChild(head);
+      const body=document.createElement('div');
+       body.className='department-body';
+      const links=document.createElement('p');
+       links.className='help';
+      if(dept.providerUrl) { const a=document.createElement('a');
+       a.href=dept.providerUrl;
+       a.target='_blank';
+       a.rel='noopener';
+       a.textContent='Provider form';
+       a.className='link';
+       links.appendChild(a);
+       }
+      if(dept.studentUrl) { const a=document.createElement('a');
+       a.href=dept.studentUrl;
+       a.target='_blank';
+       a.rel='noopener';
+       a.textContent='Student portal';
+       a.className='link';
+       links.appendChild(a);
+       }
       body.appendChild(links);
-      const section=document.createElement('div'); section.className='section';
-      const label=document.createElement('h3'); label.textContent='Assigned faculty'; section.appendChild(label);
-      const faculty=document.createElement('textarea'); faculty.rows=3; faculty.placeholder='Enter one @nbss.edu email address per line'; faculty.value=dept.faculty.join('\n'); faculty.setAttribute('aria-label','Faculty emails for '+dept.name); section.appendChild(faculty);
-      const save=document.createElement('button'); save.type='button'; save.textContent='Save faculty assignments';
-      save.addEventListener('click',()=>saveFaculty_(dept.id,faculty.value)); section.appendChild(save);
-      const help=document.createElement('p'); help.className='help'; help.textContent='Faculty assignments are stored separately from department records and will be used by the future faculty review portal.'; section.appendChild(help);
-      body.appendChild(section); card.appendChild(body); root.appendChild(card);
+      const section=document.createElement('div');
+       section.className='section';
+      const label=document.createElement('h3');
+       label.textContent='Assigned faculty';
+       section.appendChild(label);
+      const faculty=document.createElement('textarea');
+       faculty.rows=3;
+       faculty.placeholder='Enter one @nbss.edu email address per line';
+       faculty.value=dept.faculty.join('\n');
+       faculty.setAttribute('aria-label','Faculty emails for '+dept.name);
+       section.appendChild(faculty);
+      const save=document.createElement('button');
+       save.type='button';
+       save.textContent='Save faculty assignments';
+      save.addEventListener('click',()=>saveFaculty_(dept.id,faculty.value));
+       section.appendChild(save);
+      const help=document.createElement('p');
+       help.className='help';
+       help.textContent='Faculty assignments are stored separately from department records and will be used by the future faculty review portal.';
+       section.appendChild(help);
+      body.appendChild(section);
+       card.appendChild(body);
+       root.appendChild(card);
     });
   }
+  // Populate the department form for an existing record.
   function editDepartment_(dept) {
     editingId=dept.id;
     $('department-form-title').textContent='Edit department';
-    $('department-id').value=dept.id; $('department-id').disabled=true;
-    $('department-name').value=dept.name; $('department-contact').value=dept.contactEmail;
-    $('department-active').checked=dept.active; $('department-public').checked=dept.publicListingsEnabled;
+    $('department-id').value=dept.id;
+     $('department-id').disabled=true;
+    $('department-name').value=dept.name;
+     $('department-contact').value=dept.contactEmail;
+    $('department-active').checked=dept.active;
+     $('department-public').checked=dept.publicListingsEnabled;
     $('cancel-edit').classList.remove('hidden');
     $('department-form-title').scrollIntoView({behavior:'smooth',block:'center'});
   }
   function resetDepartmentForm_() {
-    editingId=''; $('department-form').reset(); $('department-id').disabled=false;
-    $('department-form-title').textContent='Add department'; $('department-active').checked=true; $('department-public').checked=true;
+    editingId='';
+     $('department-form').reset();
+     $('department-id').disabled=false;
+    $('department-form-title').textContent='Add department';
+     $('department-active').checked=true;
+     $('department-public').checked=true;
     $('cancel-edit').classList.add('hidden');
   }
   $('cancel-edit').addEventListener('click',resetDepartmentForm_);
   $('department-form').addEventListener('submit',event=>{
     event.preventDefault();
     const data={id:$('department-id').value.trim(),name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:$('department-active').checked,publicListingsEnabled:$('department-public').checked};
-    call('saveDepartment',ticket,data).then(result=>{state=result;resetDepartmentForm_();render_();status('department-status','Department saved.','success');}).catch(error=>status('department-status',error.message,'error'));
+    call('saveDepartment',ticket,data).then(result=>{state=result;
+    resetDepartmentForm_();
+    render_();
+    status('department-status','Department saved.','success');
+    }).catch(error=>status('department-status',error.message,'error'));
   });
   function saveFaculty_(id,value) {
-    const emails=value.split(/[\n,;]+/).map(item=>item.trim()).filter(Boolean);
-    call('saveDepartmentFaculty',ticket,id,emails).then(result=>{state=result;render_();status('department-status','Faculty assignments saved.','success');}).catch(error=>status('department-status',error.message,'error'));
+    const emails=value.split(/[\n,;
+    ]+/).map(item=>item.trim()).filter(Boolean);
+    call('saveDepartmentFaculty',ticket,id,emails).then(result=>{state=result;
+    render_();
+    status('department-status','Faculty assignments saved.','success');
+    }).catch(error=>status('department-status',error.message,'error'));
   }
   $('administrator-form').addEventListener('submit',event=>{
-    event.preventDefault(); const field=$('administrator-email');
-    call('addAdministrator',ticket,field.value).then(result=>{state=result;field.value='';render_();status('administrator-status','Administrator added.','success');}).catch(error=>status('administrator-status',error.message,'error'));
+    event.preventDefault();
+     const field=$('administrator-email');
+    call('addAdministrator',ticket,field.value).then(result=>{state=result;
+    field.value='';
+    render_();
+    status('administrator-status','Administrator added.','success');
+    }).catch(error=>status('administrator-status',error.message,'error'));
   });
   function removeAdministrator_(email) {
     if(!confirm('Remove administrator access for '+email+'?')) return;
-    call('removeAdministrator',ticket,email).then(result=>{state=result;render_();status('administrator-status','Administrator removed.','success');}).catch(error=>status('administrator-status',error.message,'error'));
+    call('removeAdministrator',ticket,email).then(result=>{state=result;
+    render_();
+    status('administrator-status','Administrator removed.','success');
+    }).catch(error=>status('administrator-status',error.message,'error'));
   }
   window.addEventListener('load',loadManagement_);
 </script>
