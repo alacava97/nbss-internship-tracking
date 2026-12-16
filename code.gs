@@ -45,24 +45,6 @@ function authorizeCentralSpreadsheetAccess() {
 }
 
 // Decode the URL-safe wrapper used for session tokens in the browser address bar.
-function decodeStudentSessionUrlParam_(value) {
-  const parameter = String(value || '');
-
-  // Accept legacy unwrapped tokens while new links use the v1_ wrapper.
-  if (!parameter.startsWith('v1_')) return parameter;
-
-  try {
-    const encoded = parameter.slice(3);
-    const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
-    const bytes = Utilities.base64Decode(padded);
-    return Utilities.newBlob(bytes).getDataAsString('UTF-8');
-  } catch (error) {
-    return '';
-  }
-}
-
-// Route web requests to the OAuth callback, student portal, or provider submission form.
 function doGet(e) {
   try {
     const p = e && e.parameter ? e.parameter : {};
@@ -87,7 +69,6 @@ function doGet(e) {
       }
       const t = HtmlService.createTemplateFromFile('students');
       t.departmentId = id;
-      t.authTicket = ''; // Session credentials are never accepted from URL parameters.
       t.settingsJson = json_(settings);
       return t.evaluate()
         .setTitle(settings['Student Page Title'])
