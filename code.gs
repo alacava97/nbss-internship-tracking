@@ -513,7 +513,9 @@ function saveDepartment(ticket, data) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const sh = db_().getSheetByName('Departments');
+    const spreadsheet = db_();
+    validateDepartments_(spreadsheet);
+    const sh = spreadsheet.getSheetByName('Departments');
     const headers = headers_(sh);
     const rows = sh.getDataRange().getValues();
     let rowNo = 0;
@@ -539,7 +541,9 @@ function saveDepartment(ticket, data) {
     );
     if (rowNo) sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
     else sh.appendRow(output);
-    refreshDepartmentUrls_(db_());
+    validateDepartments_(spreadsheet);
+    applyDepartmentIdValidation_(sh);
+    refreshDepartmentUrls_(spreadsheet);
   } finally {
     lock.releaseLock();
   }
@@ -1091,7 +1095,7 @@ function validateDepartments_(ss) {
   const idIndex = headers.indexOf('Department ID');
   if (idIndex < 0) throw new Error('The Departments sheet is missing its Department ID column.');
   const values = sh.getDataRange().getValues();
-  const seen = {};
+  const seen = Object.create(null);
   const problems = [];
 
   for (let i = 1; i < values.length; i++) {
