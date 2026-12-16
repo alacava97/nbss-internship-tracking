@@ -266,7 +266,7 @@ function saveInternshipOpportunity(departmentId, data) {
     throw new Error('The document-removal request is invalid.');
   }
   const removed = new Set(removedValues);
-  if (removed.size && priorDocs.some(entry => removed.has(entry)) === false) {
+  if (removed.size && !removedValues.every(entry => priorDocs.includes(entry))) {
     throw new Error('The document-removal request contains an unrecognized document.');
   }
   const docs = priorDocs.filter(entry => !removed.has(entry));
@@ -303,6 +303,15 @@ function saveInternshipOpportunity(departmentId, data) {
     let bytes;
     try { bytes = Utilities.base64Decode(file.data); } catch (error) { throw new Error('A supporting document could not be decoded: ' + name); }
     if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Each supporting document must be smaller than 10 MB.');
+    const signature = bytes.slice(0, 8).map(byte => (byte + 256) % 256);
+    const startsWith = prefix => prefix.every((byte, index) => signature[index] === byte);
+    if (extension === 'pdf' && !startsWith([37,80,68,70,45])) throw new Error('The file contents do not appear to be a valid PDF: ' + name);
+    if ((extension === 'jpg' || extension === 'jpeg') && !startsWith([255,216,255])) throw new Error('The file contents do not appear to be a valid JPEG image: ' + name);
+    if (extension === 'png' && !startsWith([137,80,78,71,13,10,26,10])) throw new Error('The file contents do not appear to be a valid PNG image: ' + name);
+    if (extension === 'doc' && !startsWith([208,207,17,224])) throw new Error('The file contents do not appear to be a valid Word document: ' + name);
+    if (extension === 'docx' && !startsWith([80,75,3,4])) throw new Error('The file contents do not appear to be a valid DOCX document: ' + name);
+    if (extension === 'rtf' && !String.fromCharCode.apply(null, bytes.slice(0, 5)).startsWith('{\\\\rtf')) throw new Error('The file contents do not appear to be a valid RTF document: ' + name);
+    if (extension === 'txt' && bytes.some(byte => byte === 0)) throw new Error('Text files cannot contain binary data: ' + name);
     totalBytes += bytes.length;
     return { name:name, mimeType:mimeType, bytes:bytes };
   });
@@ -581,7 +590,7 @@ function createStudentSessionToken_(email, departmentId) {
   // Prune expired records so the script-property store does not grow indefinitely.
   const all = properties.getProperties();
   Object.keys(all).forEach(key => {
-    if (!key.startsWith('NBSS_STUDENT_SESSION_') || key === 'NBSS_STUDENT_SESSION_' + sessionId) return;
+    if (!key.startsWith('NBSS_STUDENT_SESSION_') || key === 'NBSS_STUDENT_SESSION_SECRET' || key === 'NBSS_STUDENT_SESSION_' + sessionId) return;
     try {
       const saved = JSON.parse(all[key]);
       if (!saved.expiresAt || Number(saved.expiresAt) <= now) properties.deleteProperty(key);
@@ -724,35 +733,57 @@ function ensureStudentDocumentAccess_(documentList) {
 
 // Load an opportunity for the provider form's secure edit-link workflow.
 function getOpportunityByToken_(departmentId, token) {
-  const row = getRows_('Internships').find(record =>
-    String(record['Edit Token']) === token &&
-    normalizeId_(record['Department ID']) === normalizeId_(departmentId)
-  );
+  const sh = db_().getSheetByName('Internships');
+  const headers = headers_(sh);
+  const tokenIndex = headers.indexOf('Edit Token');
+  const departmentIndex = headers.indexOf('Department ID');
+  const expiryIndex = headers.indexOf('Edit Token Expires At');
+  const values = sh.getDataRange().getValues();
+  let rowNumber = 0;
+  let row = null;
+
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][tokenIndex]) === String(token) &&
+        normalizeId_(values[i][departmentIndex]) === normalizeId_(departmentId)) {
+      rowNumber = i + 1;
+      row = values[i];
+      break;
+    }
+  }
   if (!row) return null;
+
+  // Grandfather existing edit links for 90 days from their first successful use.
+  let expiry = expiryIndex >= 0 ? row[expiryIndex] : null;
+  if (!expiry) {
+    expiry = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+    if (expiryIndex >= 0) sh.getRange(rowNumber, expiryIndex + 1).setValue(expiry);
+  } else if (new Date(expiry).getTime() <= Date.now()) {
+    return null;
+  }
+
+  const record = Object.fromEntries(headers.map((header, index) => [header, row[index]]));
   return {
     edit_token: token,
-    provider: row['Opportunity Provider'],
-    location: row.Location,
-    start_date: formatDate_(row['Start Date']),
-    duration: row.Duration,
-    duration_unit: row['Duration Unit'],
-    intern_count: row['Number of Interns'],
-    housing_provided: truth_(row['Housing Provided']),
-    meals_provided: truth_(row['Meals Provided']),
-    car_requirement: row['Car Requirement'],
-    compensation_frequency: row['Compensation Frequency'],
-    compensation_amount: row['Compensation Amount (USD)'],
-    unpaid: truth_(row['Unpaid Internship']),
-    overtime_available: truth_(row['Overtime Available']),
-    application_deadline: formatDate_(row['Application Deadline']),
-    contact_name: row['Provider Contact Name'],
-    contact_email: row['Provider Contact Email'],
-    description: row['Internship Description'],
-    supporting_documents: row['Supporting Documents']
+    provider: record['Opportunity Provider'],
+    location: record.Location,
+    start_date: formatDate_(record['Start Date']),
+    duration: record.Duration,
+    duration_unit: record['Duration Unit'],
+    intern_count: record['Number of Interns'],
+    housing_provided: truth_(record['Housing Provided']),
+    meals_provided: truth_(record['Meals Provided']),
+    car_requirement: record['Car Requirement'],
+    compensation_frequency: record['Compensation Frequency'],
+    compensation_amount: record['Compensation Amount (USD)'],
+    unpaid: truth_(record['Unpaid Internship']),
+    overtime_available: truth_(record['Overtime Available']),
+    application_deadline: formatDate_(record['Application Deadline']),
+    contact_name: record['Provider Contact Name'],
+    contact_email: record['Provider Contact Email'],
+    description: record['Internship Description'],
+    supporting_documents: record['Supporting Documents']
   };
 }
-
-// Department lookup and validation helpers.
 function getDepartment_(id) {
   return getRows_('Departments').find(department =>
     normalizeId_(department['Department ID']) === normalizeId_(id)
