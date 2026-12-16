@@ -557,12 +557,20 @@
     status('department-status','Department saved.','success');
     }).catch(error=>status('department-status',error.message,'error')).finally(()=>setFormBusy_($('department-form'),false));
   });
-  function saveFaculty_(id,values,button) {
+  function saveFaculty_(departmentName,values,button) {
     const emails=values.map(item=>item.trim()).filter(Boolean);
     setButtonBusy_(button,true,'Saving…');
-    call('saveDepartmentFaculty',ticket,id,emails).then(result=>{state=result;
-    render_();
-    status('department-status','Faculty assignments saved.','success');
+    call('saveDepartmentFaculty',ticket,departmentName,emails).then(result=>{
+      state=result;
+      // Update the count without rebuilding the department cards. Re-rendering
+      // the cards resets their expanded/collapsed state.
+      const updatedDepartment=state.departments.find(dept=>dept.name.toLowerCase()===departmentName.toLowerCase());
+      const card=button.closest('.department');
+      const heading=card && card.querySelector('.department-body h3');
+      if(heading && updatedDepartment) {
+        heading.textContent='Assigned faculty ('+updatedDepartment.faculty.length+')';
+      }
+      status('department-status','Faculty assignments saved.','success');
     }).catch(error=>status('department-status',error.message,'error')).finally(()=>setButtonBusy_(button,false));
   }
   $('administrator-form').addEventListener('submit',event=>{
