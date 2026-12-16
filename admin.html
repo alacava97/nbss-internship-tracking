@@ -409,20 +409,32 @@
       const label=document.createElement('h3');
        label.textContent='Assigned faculty';
        section.appendChild(label);
-      const faculty=document.createElement('textarea');
-       faculty.rows=3;
-       faculty.placeholder='Enter one @nbss.edu email address per line';
-       faculty.value=dept.faculty.join('\n');
-       faculty.setAttribute('aria-label','Faculty emails for '+dept.name);
-       section.appendChild(faculty);
+      const facultyInputs=document.createElement('div');
+       facultyInputs.className='faculty-inputs';
+      const addFacultyInput=value=>{
+        const input=document.createElement('input');
+        input.type='email';
+        input.placeholder='name@nbss.edu';
+        input.value=value || '';
+        input.setAttribute('aria-label','Faculty email for '+dept.name);
+        facultyInputs.appendChild(input);
+      };
+      (dept.faculty.length ? dept.faculty : ['']).forEach(addFacultyInput);
+      section.appendChild(facultyInputs);
+      const addFaculty=document.createElement('button');
+       addFaculty.type='button';
+       addFaculty.className='secondary';
+       addFaculty.textContent='New faculty member';
+      addFaculty.addEventListener('click',()=>addFacultyInput(''));
+       section.appendChild(addFaculty);
       const save=document.createElement('button');
        save.type='button';
        save.textContent='Save faculty assignments';
-      save.addEventListener('click',()=>saveFaculty_(dept.id,faculty.value));
+      save.addEventListener('click',()=>saveFaculty_(dept.id,Array.from(facultyInputs.querySelectorAll('input')).map(input=>input.value)));
        section.appendChild(save);
       const help=document.createElement('p');
        help.className='help';
-       help.textContent='Faculty assignments are stored separately from department records and will be used by the future faculty review portal.';
+       help.textContent='Enter one email address per field. Add another field for each additional faculty member.';
        section.appendChild(help);
       body.appendChild(section);
        card.appendChild(body);
@@ -461,8 +473,8 @@
     status('department-status','Department saved.','success');
     }).catch(error=>status('department-status',error.message,'error'));
   });
-  function saveFaculty_(id,value) {
-    const emails=value.split(/[\r\n,;]+/).map(item=>item.trim()).filter(Boolean);
+  function saveFaculty_(id,values) {
+    const emails=values.map(item=>item.trim()).filter(Boolean);
     call('saveDepartmentFaculty',ticket,id,emails).then(result=>{state=result;
     render_();
     status('department-status','Faculty assignments saved.','success');
