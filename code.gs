@@ -266,6 +266,7 @@ function saveInternshipOpportunity(departmentId, data) {
     png: ['image/png']
   };
   let totalBytes = 0;
+  let totalEncodedBytes = 0;
   const validatedUploads = uploads.map(file => {
     if (!file || typeof file.name !== 'string' || typeof file.data !== 'string') {
       throw new Error('A supporting document could not be read.');
@@ -278,6 +279,9 @@ function saveInternshipOpportunity(departmentId, data) {
     }
     const mimeType = String(file.mimeType || 'application/octet-stream').toLowerCase();
     if (!allowed[extension].includes(mimeType)) throw new Error('The file type does not match its filename: ' + name);
+    if (file.data.length > 14 * 1024 * 1024) throw new Error('Each supporting document must be smaller than 10 MB.');
+    totalEncodedBytes += file.data.length;
+    if (totalEncodedBytes > 28 * 1024 * 1024) throw new Error('The combined size of supporting documents must be 20 MB or less.');
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(file.data) || file.data.length % 4 === 1) {
       throw new Error('A supporting document could not be decoded: ' + name);
     }
