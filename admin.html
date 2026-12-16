@@ -179,8 +179,10 @@
             <div><label for="department-name">Department name</label><input id="department-name" required maxlength="120" placeholder="Piano Technology"></div>
             <div><label for="department-contact">Department contact email (optional)</label><input id="department-contact" type="email" placeholder="department@nbss.edu"></div>
           </div>
-          <label class="inline-check"><input id="department-active" type="checkbox" checked> Department is active</label>
-          <label class="inline-check"><input id="department-public" type="checkbox" checked> Student listings are enabled</label>
+          <div id="department-settings-controls" class="hidden">
+            <label class="inline-check"><input id="department-active" type="checkbox" checked> Department is active</label>
+            <label class="inline-check"><input id="department-public" type="checkbox" checked> Student listings are enabled</label>
+          </div>
           <div class="actions"><button type="submit">Save department</button><button id="cancel-edit" class="secondary hidden" type="button">Cancel edit</button></div>
         </form>
       </div>
@@ -471,6 +473,7 @@
      $('department-contact').value=dept.contactEmail;
     $('department-active').checked=dept.active;
      $('department-public').checked=dept.publicListingsEnabled;
+    $('department-settings-controls').classList.remove('hidden');
     $('cancel-edit').classList.remove('hidden');
     $('department-form-title').scrollIntoView({behavior:'smooth',block:'center'});
   }
@@ -481,6 +484,7 @@
     $('department-form-title').textContent='Add department';
      $('department-active').checked=true;
      $('department-public').checked=true;
+    $('department-settings-controls').classList.add('hidden');
     $('cancel-edit').classList.add('hidden');
   }
   $('cancel-edit').addEventListener('click',resetDepartmentForm_);
