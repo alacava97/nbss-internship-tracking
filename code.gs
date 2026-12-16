@@ -1413,21 +1413,14 @@ function validateDepartments_(ss) {
   }
 }
 
-// Apply a formula-based validation rule so spreadsheet edits cannot create duplicate or malformed IDs.
+// Department IDs are generated and validated by the backend. Do not apply
+// spreadsheet validation to this column: strict custom rules can reject
+// Apps Script writes before formula-based uniqueness checks recalculate.
 function applyDepartmentIdValidation_(sh) {
   const headers = headers_(sh);
   const idColumn = headers.indexOf('Department ID') + 1;
   if (idColumn < 1) throw new Error('The Departments sheet is missing its Department ID column.');
-  const columnLetter = columnLetter_(idColumn);
-  const cell = columnLetter + '2';
-  const formula = '=AND(REGEXMATCH(' + cell + ',"^[a-z0-9]+(-[a-z0-9]+)*$"),COUNTIF($' +
-    columnLetter + '$2:$' + columnLetter + ',' + cell + ')=1)';
-  const rule = SpreadsheetApp.newDataValidation()
-    .requireFormulaSatisfied(formula)
-    .setAllowInvalid(false)
-    .setHelpText('Use a unique lowercase ID containing letters, numbers, and single hyphens.')
-    .build();
-  sh.getRange(2, idColumn, Math.max(1, sh.getMaxRows() - 1), 1).setDataValidation(rule);
+  sh.getRange(2, idColumn, Math.max(1, sh.getMaxRows() - 1), 1).clearDataValidations();
 }
 
 function columnLetter_(column) {
