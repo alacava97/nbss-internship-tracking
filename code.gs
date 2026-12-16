@@ -176,15 +176,12 @@ function doGet(e) {
   }
 }
 
-// Return the canonical deployed /exec URL, using the saved property as a fallback.
+// Use the known-working production deployment for every generated portal link
+// and OAuth callback. Update this value only when the production deployment is replaced.
+const CANONICAL_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwpZ2FjGrhUuhy8R4HtiMjabmzs4LNl77Vt2A_ccNDSVncxSo_uVdFDd_8cRr3RouZgVw/exec';
+
 function webAppUrl_() {
-  const deployed = ScriptApp.getService().getUrl();
-  if (deployed) return canonicalWebAppUrl_(deployed);
-
-  const saved = PropertiesService.getScriptProperties().getProperty(WEB_APP_URL_PROPERTY);
-  if (saved) return canonicalWebAppUrl_(saved);
-
-  throw new Error('The web app URL is unavailable. Deploy the project as a web app or set the NBSS_WEB_APP_URL script property.');
+  return canonicalWebAppUrl_(CANONICAL_WEB_APP_URL);
 }
 
 function googleOAuthCallbackUrl_() {
