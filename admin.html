@@ -170,17 +170,18 @@
         <div><h2>Departments</h2><p class="muted">Create departments and manage their faculty assignments.</p></div>
         <div><span id="signed-in-email" class="muted"></span><br><button id="sign-out" class="secondary" type="button">Sign out</button></div>
       </div>
+      <div class="actions" style="margin:12px 0"><button id="toggle-inactive-departments" class="secondary" type="button">Show inactive departments</button></div>
       <div id="departments"></div>
       <div class="section">
         <h3 id="department-form-title">Add department</h3>
         <form id="department-form">
           <div class="grid">
-            <div><label for="department-id">Department ID</label><input id="department-id" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="piano-technology"><p class="help">Lowercase letters, numbers, and hyphens. Keep existing IDs stable.</p></div>
+            <div><label for="department-id">Department ID (generated)</label><input id="department-id" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="piano-technology" readonly><p class="help">Generated from the department name.</p></div>
             <div><label for="department-name">Department name</label><input id="department-name" required maxlength="120" placeholder="Piano Technology"></div>
             <div><label for="department-contact">Department contact email (optional)</label><input id="department-contact" type="email" placeholder="department@nbss.edu"></div>
           </div>
           <div id="department-settings-controls" class="hidden">
-            <label class="inline-check"><input id="department-active" type="checkbox" checked> Department is active</label>
+            <button id="toggle-department-active" class="danger" type="button">Deactivate department</button>
             <label class="inline-check"><input id="department-public" type="checkbox" checked> Student listings are enabled</label>
           </div>
           <div class="actions"><button type="submit">Save department</button><button id="cancel-edit" class="secondary hidden" type="button">Cancel edit</button></div>
@@ -208,6 +209,7 @@
   let ticket = readTicket_();
   let state = null;
   let editingId = '';
+  let showInactiveDepartments = false;
 
   const $ = id => document.getElementById(id);
   function readTicket_() { try { return localStorage.getItem(SESSION_KEY) || '';
@@ -370,10 +372,14 @@
   function renderDepartments_() {
     const root=$('departments');
      root.replaceChildren();
-    if(!state.departments.length) { root.textContent='No departments have been created.';
-     return;
-     }
-    state.departments.forEach(dept=>{
+    const visibleDepartments=state.departments.filter(dept=>showInactiveDepartments || dept.active);
+    $('toggle-inactive-departments').textContent=showInactiveDepartments?'Hide inactive departments':'Show inactive departments';
+    $('toggle-inactive-departments').classList.toggle('hidden',!state.departments.some(dept=>!dept.active));
+    if(!visibleDepartments.length) {
+      root.textContent=state.departments.length?'No active departments.':'No departments have been created.';
+      return;
+    }
+    visibleDepartments.forEach(dept=>{
       const card=document.createElement('article');
        card.className='department';
       const head=document.createElement('div');
@@ -471,8 +477,11 @@
      $('department-id').disabled=true;
     $('department-name').value=dept.name;
      $('department-contact').value=dept.contactEmail;
-    $('department-active').checked=dept.active;
-     $('department-public').checked=dept.publicListingsEnabled;
+    $('department-public').checked=dept.publicListingsEnabled;
+    const activeButton=$('toggle-department-active');
+    activeButton.textContent=dept.active?'Deactivate department':'Activate department';
+    activeButton.classList.toggle('danger',dept.active);
+    activeButton.classList.toggle('secondary',!dept.active);
     $('department-settings-controls').classList.remove('hidden');
     $('cancel-edit').classList.remove('hidden');
     $('department-form-title').scrollIntoView({behavior:'smooth',block:'center'});
@@ -482,15 +491,36 @@
      $('department-form').reset();
      $('department-id').disabled=false;
     $('department-form-title').textContent='Add department';
-     $('department-active').checked=true;
      $('department-public').checked=true;
     $('department-settings-controls').classList.add('hidden');
     $('cancel-edit').classList.add('hidden');
   }
   $('cancel-edit').addEventListener('click',resetDepartmentForm_);
+  $('toggle-inactive-departments').addEventListener('click',()=>{
+    showInactiveDepartments=!showInactiveDepartments;
+    renderDepartments_();
+  });
+  $('toggle-department-active').addEventListener('click',()=>{
+    const dept=state.departments.find(item=>item.id===editingId);
+    if(!dept) return;
+    const nextActive=!dept.active;
+    const action=nextActive?'activate':'deactivate';
+    if(!confirm('Are you sure you want to '+action+' '+dept.name+'?')) return;
+    const data={id:dept.id,name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:nextActive,publicListingsEnabled:$('department-public').checked};
+    call('saveDepartment',ticket,data).then(result=>{
+      state=result;
+      resetDepartmentForm_();
+      render_();
+      status('department-status','Department '+(nextActive?'activated':'deactivated')+'.','success');
+    }).catch(error=>status('department-status',error.message,'error'));
+  });
+  $('department-name').addEventListener('input',()=>{
+    if(editingId) return;
+    $('department-id').value=$('department-name').value.trim().toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'');
+  });
   $('department-form').addEventListener('submit',event=>{
     event.preventDefault();
-    const data={id:$('department-id').value.trim(),name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:$('department-active').checked,publicListingsEnabled:$('department-public').checked};
+    const data={id:$('department-id').value.trim(),name:$('department-name').value.trim(),contactEmail:$('department-contact').value.trim(),active:editingId?state.departments.find(dept=>dept.id===editingId).active:true,publicListingsEnabled:$('department-public').checked};
     call('saveDepartment',ticket,data).then(result=>{state=result;
     resetDepartmentForm_();
     render_();
