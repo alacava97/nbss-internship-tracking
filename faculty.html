@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Faculty Internship Management | NBSS</title>
+  <style>
+    :root{color-scheme:light;--ink:#243238;--muted:#65757a;--brand:#176b70;--dark:#105257;--soft:#eaf3f2;--paper:#fff;--page:#f3f6f5;--line:#dce5e2;--danger:#a12622;--danger-soft:#fbefee;--shadow:0 8px 24px rgba(25,54,54,.055)}
+    *{box-sizing:border-box}body{margin:0;padding:32px 18px;background:var(--page);color:var(--ink);font:15px/1.55 Arial,sans-serif}.wrap{max-width:1120px;margin:auto}
+    header,.panel,.internship{background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:18px}
+    header{padding:28px 30px;border-top:5px solid var(--brand)}.panel{padding:24px 28px}.eyebrow{margin:0 0 6px;color:var(--brand);font-size:.75rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+    h1,h2,h3{font-family:Georgia,serif;color:var(--dark)}h1{margin:0 0 6px;font-size:2rem}h2{margin:0 0 8px;font-size:1.45rem}h3{margin:0;font-size:1.2rem}p{margin:7px 0}.muted{color:var(--muted)}
+    button,select,textarea{font:inherit}button{display:inline-flex;align-items:center;justify-content:center;margin:0;padding:9px 14px;min-height:40px;border:1px solid transparent;border-radius:7px;background:var(--brand);color:#fff;font-weight:700;cursor:pointer}
+    button:hover:not(:disabled){background:var(--dark)}button:disabled{opacity:.65;cursor:wait}button.secondary{background:var(--soft);color:var(--dark);border-color:#d6e6e2}button.secondary:hover:not(:disabled){background:#dcece8}
+    button.danger{background:var(--danger-soft);color:var(--danger);border-color:#efd5d2}button.danger:hover:not(:disabled){background:#f5dfdc}
+    textarea{width:100%;padding:10px 12px;border:1px solid #cbd8d4;border-radius:7px;background:#fff;color:var(--ink);min-height:76px;resize:vertical}
+    label{display:block;margin:12px 0 5px;font-weight:700;font-size:.9rem}.hidden{display:none!important}.status{min-height:1.4em;margin:12px 0 0}.error{color:var(--danger)}.success{color:var(--dark)}
+    .topline,.toolbar,.card-head,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.toolbar{flex-wrap:wrap;margin-top:18px}.toolbar select{width:auto;min-width:190px;padding:9px 12px;border:1px solid #cbd8d4;border-radius:7px;background:#fff;font:inherit}
+    .account{display:flex;align-items:center;gap:12px;min-width:0}.account span{overflow-wrap:anywhere;text-align:right}.count{font-size:.9rem;color:var(--muted)}
+    .internship{overflow:hidden}.card-head{padding:18px 22px;background:#fbfdfc;border-top:4px solid var(--brand)}.card-head h3{margin-bottom:3px}.card-body{padding:18px 22px}
+    .meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}.meta div{padding:10px 12px;background:#f5f8f7;border-radius:7px}.meta strong{display:block;font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.meta span{display:block;margin-top:3px;overflow-wrap:anywhere}
+    .pill{display:inline-block;padding:4px 9px;border-radius:20px;background:#edf3f1;color:var(--dark);font-size:.8rem;font-weight:700}.pill.pending{background:#f4f1e8;color:#755a19}.pill.declined{background:var(--danger-soft);color:var(--danger)}
+    details{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}summary{cursor:pointer;color:var(--brand);font-weight:700}.description{white-space:pre-wrap;overflow-wrap:anywhere}.documents a{display:block;margin:5px 0;color:var(--brand);overflow-wrap:anywhere}
+    .review{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.review label{margin-top:0}.actions{justify-content:flex-start;flex-wrap:wrap;margin-top:12px}.actions button{margin:0}
+    .empty{padding:24px;text-align:center;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:10px}
+    @media(max-width:700px){body{padding:16px 10px}header,.panel{padding:20px 17px}.topline,.card-head{align-items:flex-start;flex-direction:column}.account{width:100%;justify-content:space-between}.account span{text-align:left}.meta{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar select{width:100%}}
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <p class="eyebrow">North Bennet Street School · Internship Tracker</p>
+    <h1 id="page-title">Faculty Internship Management</h1>
+    <p class="muted">Review internship submissions. Approving a submission publishes it to the student portal.</p>
+  </header>
+  <section id="sign-in" class="panel">
+    <h2>Faculty sign-in</h2>
+    <p class="muted">Sign in with the NBSS Google account assigned to this department.</p>
+    <button id="sign-in-button" type="button">Sign in with Google</button>
+    <p id="sign-in-status" class="status" role="status">Faculty access is required.</p>
+  </section>
+  <div id="management" class="hidden">
+    <section class="panel">
+      <div class="topline">
+        <div><h2 id="department-heading"></h2><p class="muted">Internship submissions for this department.</p></div>
+        <div class="account"><span id="signed-in-email" class="muted"></span><button id="sign-out" class="secondary" type="button">Sign out</button></div>
+      </div>
+      <div class="toolbar">
+        <select id="status-filter" aria-label="Filter internships">
+          <option value="All">All internships</option><option value="Pending">Pending review</option><option value="Approved">Approved</option><option value="Declined">Declined</option>
+        </select>
+        <span id="result-count" class="count"></span>
+      </div>
+    </section>
+    <section id="internships" aria-live="polite"></section>
+  </div>
+</main>
+<script>
+  const DEPARTMENT_ID = <?= JSON.stringify(departmentId) ?>;
+  const DEPARTMENT_NAME = <?= JSON.stringify(departmentName) ?>;
+  const SESSION_KEY = 'nbss_faculty_session_' + DEPARTMENT_ID;
+  const $ = id => document.getElementById(id);
+  let ticket = readTicket_(), state = null, authWindow = null, activeFlow = '', pollTimer = null;
+  function readTicket_(){try{return localStorage.getItem(SESSION_KEY)||''}catch(e){return ''}}
+  function saveTicket_(value){try{localStorage.setItem(SESSION_KEY,value)}catch(e){}}
+  function clearTicket_(){try{localStorage.removeItem(SESSION_KEY)}catch(e){}}
+  function status_(message,type=''){const el=$('sign-in-status');el.textContent=message;el.className='status '+type}
+  function call(name,...args){return new Promise((resolve,reject)=>{let settled=false;const timeout=setTimeout(()=>{if(!settled){settled=true;reject(new Error('The server is taking too long to respond. Try again.'))}},30000);google.script.run.withSuccessHandler(value=>{if(settled)return;settled=true;clearTimeout(timeout);resolve(value)}).withFailureHandler(error=>{if(settled)return;settled=true;clearTimeout(timeout);reject(new Error(error&&error.message?error.message:'Request failed.'))})[name](...args)})}
+  function flowId_(){const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);return Array.from(bytes).map(v=>v.toString(16).padStart(2,'0')).join('')}
+  $('sign-in-button').addEventListener('click',startSignIn_);
+  function startSignIn_(){
+    if(pollTimer)clearTimeout(pollTimer);
+    authWindow=window.open('about:blank','nbssFacultySignIn','popup=yes,width=520,height=680,resizable=yes,scrollbars=yes');
+    if(!authWindow){status_('Allow pop-ups for this site, then try again.','error');return}
+    activeFlow=flowId_();const flow=activeFlow;$('sign-in-button').disabled=true;$('sign-in-button').textContent='Connecting…';status_('Opening Google sign-in…');
+    call('getFacultyAuthorizationUrl',DEPARTMENT_ID,flow).then(url=>{if(!authWindow||authWindow.closed)throw new Error('The sign-in window was closed.');authWindow.location.href=url;pollOAuth_(flow,0)}).catch(error=>{if(authWindow&&!authWindow.closed)authWindow.close();authWindow=null;activeFlow='';$('sign-in-button').disabled=false;$('sign-in-button').textContent='Sign in with Google';status_(error.message,'error')});
+  }
+  function pollOAuth_(flow,attempt){
+    if(flow!==activeFlow)return;
+    call('getStudentOAuthResult',flow).then(result=>{
+      if(result){if(pollTimer)clearTimeout(pollTimer);if(authWindow&&!authWindow.closed)authWindow.close();authWindow=null;activeFlow='';ticket=result;saveTicket_(ticket);$('sign-in-button').disabled=false;$('sign-in-button').textContent='Sign in with Google';loadManagement_();return}
+      if(attempt>=300){activeFlow='';$('sign-in-button').disabled=false;$('sign-in-button').textContent='Sign in with Google';status_('Sign-in timed out. Try again.','error');return}
+      if(authWindow&&authWindow.closed&&attempt>10){activeFlow='';$('sign-in-button').disabled=false;$('sign-in-button').textContent='Sign in with Google';status_('The sign-in window closed before completion.','error');return}
+      pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1000);
+    }).catch(error=>{if(attempt>=300){activeFlow='';$('sign-in-button').disabled=false;$('sign-in-button').textContent='Sign in with Google';status_(error.message,'error');return}pollTimer=setTimeout(()=>pollOAuth_(flow,attempt+1),1200)});
+  }
+  function loadManagement_(){
+    if(!ticket)return;status_('Verifying faculty access…');
+    call('getFacultyDepartmentData',ticket,DEPARTMENT_ID).then(data=>{state=data;$('sign-in').classList.add('hidden');$('management').classList.remove('hidden');$('department-heading').textContent=DEPARTMENT_NAME;$('signed-in-email').textContent='Signed in as '+data.email;render_()}).catch(error=>{ticket='';clearTicket_();$('management').classList.add('hidden');$('sign-in').classList.remove('hidden');status_(error.message,'error')});
+  }
+  $('sign-out').addEventListener('click',()=>{ticket='';state=null;clearTicket_();$('management').classList.add('hidden');$('sign-in').classList.remove('hidden');status_('You have signed out.')});
+  $('status-filter').addEventListener('change',render_);
+  function el_(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node}
+  function render_(){
+    const root=$('internships');root.replaceChildren();const filter=$('status-filter').value,all=state.opportunities||[];
+    const visible=all.filter(item=>filter==='All'||(item.reviewStatus||'Pending')===filter);
+    $('result-count').textContent=visible.length+' of '+all.length+' submissions';
+    if(!visible.length){root.appendChild(el_('div',all.length?'No internships match this filter.':'There are no internship submissions yet.','empty'));return}
+    visible.forEach(item=>root.appendChild(renderCard_(item)));
+  }
+  function renderCard_(item){
+    const card=el_('article',undefined,'internship'),head=el_('div',undefined,'card-head'),heading=el_('div');
+    const title=el_('h3',item.provider||'Internship opportunity'),sub=el_('p',(item.location||'Location not provided')+' · Starts '+(item.startDate||'Not specified'),'muted');
+    const status=item.reviewStatus||'Pending',pill=el_('span',status,'pill '+status.toLowerCase());
+    heading.append(title,sub);head.append(heading,pill);card.appendChild(head);
+    const body=el_('div',undefined,'card-body'),meta=el_('div',undefined,'meta');
+    [['Duration',(item.duration||'—')+' '+(item.durationUnit||'')],['Number of interns',item.internCount||'—'],['Compensation',item.compensation||'—'],['Transportation',({required:'Car required',recommended:'Car recommended',not_required:'Car not required'}[item.car]||item.car||'—')],['Application deadline',item.deadline||'—'],['Student portal',item.published?'Published':'Not published']].forEach(pair=>{const cell=el_('div'),strong=el_('strong',pair[0]),value=el_('span',pair[1]);cell.append(strong,value);meta.appendChild(cell)});
+    body.appendChild(meta);
+    const details=document.createElement('details'),summary=el_('summary','View full submission'),content=el_('div');content.style.marginTop='14px';
+    [['Description',item.description],['Provider contact',item.contactName],['Contact email',item.contactEmail],['Housing provided',item.housing?'Yes':'No'],['Meals provided',item.meals?'Yes':'No'],['Overtime available',item.overtimeAvailable?'Yes':'No'],['Review notes',item.reviewNotes||'None']].forEach(pair=>{const block=el_('p');block.append(el_('strong',pair[0]+': '),document.createTextNode(pair[1]||'—'));content.appendChild(block)});
+    const docs=el_('div',undefined,'documents');String(item.documents||'').split(/\r?\n/).filter(Boolean).forEach(entry=>{const match=entry.match(/^(.*?):\s*(https:\/\/\S+)$/);if(match){const a=el_('a',match[1]);a.href=match[2];a.target='_blank';a.rel='noopener';docs.appendChild(a)}else docs.appendChild(el_('p',entry))});
+    if(docs.childNodes.length){content.appendChild(el_('strong','Supporting documents'));content.appendChild(docs)}
+    details.append(summary,content);body.appendChild(details);
+    const review=el_('div',undefined,'review'),label=el_('label','Faculty review notes');const notes=document.createElement('textarea');notes.value=item.reviewNotes||'';notes.maxLength=4000;label.appendChild(notes);review.appendChild(label);
+    const actions=el_('div',undefined,'actions');
+    const approve=el_('button','Approve and publish');approve.addEventListener('click',()=>saveReview_(item,'Approved',notes,approve));
+    const decline=el_('button','Decline');decline.className='danger';decline.addEventListener('click',()=>saveReview_(item,'Declined',notes,decline));
+    const pending=el_('button','Return to pending');pending.className='secondary';pending.addEventListener('click',()=>saveReview_(item,'Pending',notes,pending));
+    actions.append(approve,decline,pending);review.appendChild(actions);
+    const reviewMeta=item.reviewedBy?el_('p','Last reviewed by '+item.reviewedBy+(item.reviewedAt?' · '+item.reviewedAt:''),'muted'):null;if(reviewMeta)review.appendChild(reviewMeta);
+    body.appendChild(review);card.append(head,body);return card;
+  }
+  function saveReview_(item,decision,notes,button){
+    if(!confirm(decision==='Approved'?'Approve this internship and publish it to students?':decision==='Declined'?'Decline this internship?':'Return this internship to pending review?'))return;
+    const buttons=button.parentElement.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
+    call('updateFacultyReview',ticket,DEPARTMENT_ID,item.id,decision,notes.value).then(data=>{state=data;render_()}).catch(error=>{buttons.forEach(b=>b.disabled=false);alert(error.message)});
+  }
+  if(ticket)loadManagement_();
+</script>
+</body>
+</html>
