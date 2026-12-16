@@ -6,6 +6,8 @@ const STUDENT_EMAIL_DOMAIN = '@nbss.edu';
 const SHEETS = {
   Departments: ['Department ID','Department Name','Active','Application Title','Submission Page Intro','Student Page Title','Student Page Intro','Contact Email','Public Listings Enabled','Show Supporting Documents to Students','Supporting Documents Folder ID','Provider Form URL','Student Portal URL'],
   Internships: ['Submitted At','Department ID','Opportunity ID','Opportunity Provider','Location','Start Date','Duration','Duration Unit','Number of Interns','Housing Provided','Meals Provided','Car Requirement','Compensation Frequency','Compensation Amount (USD)','Unpaid Internship','Overtime Available','Application Deadline','Provider Contact Name','Provider Contact Email','Internship Description','Supporting Documents','Edit Token','Edit Token Expires At','Edit Link','Publish to Students'],
+  Administrators: ['Email','Added At'],
+  Faculty: ['Department ID','Faculty Email','Added At'],
 };
 
 // Add the database maintenance command to the bound spreadsheet menu.
@@ -24,6 +26,7 @@ function initializeCentralDatabase() {
     ensureSheet_(ss, name, SHEETS[name]);
   });
   seedDepartment_(ss);
+  seedAdministrator_(ss);
   refreshDepartmentUrls_(ss);
   formatDatabase_(ss);
   SpreadsheetApp.getUi().alert('Central internship database is ready in "' + ss.getName() + '".');
@@ -53,6 +56,11 @@ function doGet(e) {
     // This avoids the Apps Script /usercallback endpoint, which requires
     // the visitor to authorize the Apps Script project itself.
     if (p.code || p.error) return handleGoogleOAuthCallback_(e);
+    if (String(p.view || '').toLowerCase() === 'admin') {
+      return HtmlService.createHtmlOutputFromFile('admin')
+        .setTitle('Department Management')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    }
     const id = normalizeId_(p.department || '');
     const dept = getDepartment_(id);
     if (!dept || !truth_(dept.Active)) {
@@ -391,7 +399,8 @@ function getGoogleAuthorizationUrl(departmentId, flowId) {
     'nbss_oauth_state_' + state,
     JSON.stringify({
       departmentId: normalizeId_(departmentId),
-      flowId: flow
+      flowId: flow,
+      purpose: 'student'
     }),
     600
   );
@@ -413,6 +422,177 @@ function getGoogleAuthorizationUrl(departmentId, flowId) {
     .join('&');
 
   return 'https://accounts.google.com/o/oauth2/v2/auth?' + query;
+}
+
+
+// Start the administrator sign-in flow. The account must already be on the administrator list.
+function getAdminAuthorizationUrl(flowId) {
+  const flow = String(flowId || '');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(flow)) throw new Error('The sign-in request is invalid. Please try again.');
+  const properties = PropertiesService.getScriptProperties();
+  const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
+  if (!clientId || !properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_SECRET')) {
+    throw new Error('Google sign-in is not configured. Add the OAuth client ID and secret in Script Properties.');
+  }
+  const state = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put('nbss_oauth_state_' + state, JSON.stringify({
+    departmentId: 'admin-console',
+    flowId: flow,
+    purpose: 'admin'
+  }), 600);
+  const params = {
+    client_id: clientId,
+    response_type: 'code',
+    redirect_uri: googleOAuthCallbackUrl_(),
+    scope: 'openid email',
+    state: state,
+    prompt: 'select_account',
+    access_type: 'online'
+  };
+  return 'https://accounts.google.com/o/oauth2/v2/auth?' +
+    Object.keys(params).map(key => encodeURIComponent(key) + '=' + encodeURIComponent(params[key])).join('&');
+}
+
+// Validate an administrator ticket and current administrator membership on every request.
+function verifyAdministratorSession_(ticket) {
+  const session = verifyStudentSessionToken_(ticket);
+  if (session.departmentId !== 'admin-console') throw new Error('This session is not authorized for Department Management.');
+  if (!isAdministrator_(session.email)) throw new Error('Your administrator access has been revoked. Sign in with an authorized account.');
+  return session;
+}
+function requireAdministrator_(ticket) {
+  return verifyAdministratorSession_(ticket);
+}
+function isAdministrator_(email) {
+  const normalized = normalizeEmail_(email);
+  return getRows_('Administrators').some(row => normalizeEmail_(row.Email) === normalized);
+}
+function getDepartmentManagementData(ticket) {
+  const session = requireAdministrator_(ticket);
+  const departments = getRows_('Departments').map(dept => ({
+    id: String(dept['Department ID'] || ''),
+    name: String(dept['Department Name'] || ''),
+    active: truth_(dept.Active),
+    contactEmail: String(dept['Contact Email'] || ''),
+    publicListingsEnabled: truth_(dept['Public Listings Enabled']),
+    providerUrl: String(dept['Provider Form URL'] || ''),
+    studentUrl: String(dept['Student Portal URL'] || ''),
+    faculty: getRows_('Faculty')
+      .filter(row => normalizeId_(row['Department ID']) === normalizeId_(dept['Department ID']))
+      .map(row => normalizeEmail_(row['Faculty Email']))
+  }));
+  return {
+    email: session.email,
+    administrators: getRows_('Administrators').map(row => normalizeEmail_(row.Email)).filter(Boolean).sort(),
+    departments: departments
+  };
+}
+function saveDepartment(ticket, data) {
+  requireAdministrator_(ticket);
+  if (!data || typeof data !== 'object') throw new Error('Department information is required.');
+  const id = String(data.id || '').trim().toLowerCase();
+  const name = String(data.name || '').trim();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error('Department ID must use lowercase letters, numbers, and single hyphens.');
+  if (!name || name.length > 120) throw new Error('Enter a department name of no more than 120 characters.');
+  const contactEmail = normalizeEmail_(data.contactEmail || '');
+  if (contactEmail && (!validEmail_(contactEmail) || !contactEmail.endsWith(STUDENT_EMAIL_DOMAIN))) {
+    throw new Error('Contact email must be a valid @nbss.edu address.');
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = db_().getSheetByName('Departments');
+    const headers = headers_(sh);
+    const rows = sh.getDataRange().getValues();
+    let rowNo = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const existingId = normalizeId_(rows[i][headers.indexOf('Department ID')]);
+      if (existingId === id) { rowNo = i + 1; break; }
+    }
+    const existing = rowNo ? rows[rowNo - 1] : [];
+    const record = {
+      'Department ID': id,
+      'Department Name': name,
+      'Active': data.active === true,
+      'Contact Email': contactEmail,
+      'Public Listings Enabled': data.publicListingsEnabled !== false
+    };
+    const output = headers.map((header, index) =>
+      Object.prototype.hasOwnProperty.call(record, header) ? record[header] : (rowNo ? existing[index] : '')
+    );
+    if (rowNo) sh.getRange(rowNo, 1, 1, headers.length).setValues([output]);
+    else sh.appendRow(output);
+    refreshDepartmentUrls_(db_());
+  } finally {
+    lock.releaseLock();
+  }
+  return getDepartmentManagementData(ticket);
+}
+function saveDepartmentFaculty(ticket, departmentId, facultyEmails) {
+  requireAdministrator_(ticket);
+  const id = String(departmentId || '').trim().toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || !getDepartment_(id)) throw new Error('Select a valid department.');
+  if (!Array.isArray(facultyEmails) || facultyEmails.length > 100) throw new Error('The faculty list is invalid.');
+  const emails = facultyEmails.map(normalizeEmail_);
+  if (emails.some(email => !validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN))) {
+    throw new Error('Every faculty member must have a valid @nbss.edu email address.');
+  }
+  if (new Set(emails).size !== emails.length) throw new Error('Remove duplicate faculty email addresses.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = db_().getSheetByName('Faculty');
+    const values = sh.getDataRange().getValues();
+    const headers = values[0];
+    const departmentIndex = headers.indexOf('Department ID');
+    const emailIndex = headers.indexOf('Faculty Email');
+    const retained = values.slice(1).filter(row => normalizeId_(row[departmentIndex]) !== id);
+    const output = retained.concat(emails.map(email => [id, email, new Date()]));
+    sh.clearContents();
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    if (output.length) sh.getRange(2, 1, output.length, headers.length).setValues(output);
+  } finally {
+    lock.releaseLock();
+  }
+  return getDepartmentManagementData(ticket);
+}
+function addAdministrator(ticket, emailValue) {
+  const session = requireAdministrator_(ticket);
+  const email = normalizeEmail_(emailValue);
+  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) throw new Error('Enter a valid @nbss.edu email address.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = db_().getSheetByName('Administrators');
+    const current = getRows_('Administrators').map(row => normalizeEmail_(row.Email)).filter(Boolean);
+    if (!current.includes(email)) sh.appendRow([email, new Date()]);
+  } finally {
+    lock.releaseLock();
+  }
+  return getDepartmentManagementData(ticket);
+}
+function removeAdministrator(ticket, emailValue) {
+  const session = requireAdministrator_(ticket);
+  const email = normalizeEmail_(emailValue);
+  if (email === normalizeEmail_(session.email)) throw new Error('You cannot revoke your own administrator access. Another administrator must remove it if necessary.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = db_().getSheetByName('Administrators');
+    const rows = getRows_('Administrators');
+    const remaining = rows.map(row => normalizeEmail_(row.Email)).filter(value => value && value !== email);
+    if (!remaining.length) throw new Error('At least one administrator must always retain access.');
+    const values = sh.getDataRange().getValues();
+    const headers = values[0];
+    const emailIndex = headers.indexOf('Email');
+    const kept = values.slice(1).filter(row => normalizeEmail_(row[emailIndex]) !== email);
+    sh.clearContents();
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    if (kept.length) sh.getRange(2, 1, kept.length, headers.length).setValues(kept);
+  } finally {
+    lock.releaseLock();
+  }
+  return getDepartmentManagementData(ticket);
 }
 
 // The original portal page polls this endpoint instead of relying on popup window.opener.
@@ -456,10 +636,11 @@ function handleGoogleOAuthCallback_(request) {
     stateData = null;
   }
 
+  const purpose = String(stateData && stateData.purpose || 'student');
   const departmentId = normalizeId_(stateData && stateData.departmentId);
   const flowId = String(stateData && stateData.flowId || '');
 
-  if (!departmentId || !/^[A-Za-z0-9_-]{32,128}$/.test(flowId)) {
+  if (!departmentId || !['student','admin'].includes(purpose) || !/^[A-Za-z0-9_-]{32,128}$/.test(flowId)) {
     return oauthErrorPage_(
       'The Google sign-in request has expired or was already used. Close this window and try again.'
     );
@@ -474,7 +655,7 @@ function handleGoogleOAuthCallback_(request) {
   }
 
   try {
-    requireDepartment_(departmentId);
+    if (purpose === 'student') requireDepartment_(departmentId);
 
     const properties = PropertiesService.getScriptProperties();
     const clientId = properties.getProperty('NBSS_GOOGLE_OAUTH_CLIENT_ID');
@@ -516,6 +697,9 @@ function handleGoogleOAuthCallback_(request) {
       return oauthErrorPage_('Access is limited to verified @nbss.edu Google accounts. Close this window and try again.');
     }
 
+    if (purpose === 'admin' && !isAdministrator_(email)) {
+      return oauthErrorPage_('This Google account is not on the Department Management administrator list. Contact an existing administrator.');
+    }
     const ticket = createStudentSessionToken_(email, departmentId);
 
     // Store the result briefly so the original portal can retrieve it even if
@@ -867,6 +1051,17 @@ function ensureSheet_(ss, name, headers) {
 function headers_(sh) {
   return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
 }
+// Ensure the initial administrator is the Google account that initializes the central spreadsheet.
+function seedAdministrator_(ss) {
+  const sh = ss.getSheetByName('Administrators');
+  if (sh.getLastRow() > 1) return;
+  const email = normalizeEmail_(Session.getEffectiveUser().getEmail());
+  if (!validEmail_(email) || !email.endsWith(STUDENT_EMAIL_DOMAIN)) {
+    throw new Error('Could not determine the initializing NBSS account. Add an @nbss.edu email to the Administrators sheet before using Department Management.');
+  }
+  sh.appendRow([email, new Date()]);
+}
+
 // Add the initial Piano Technology department, or normalize existing application titles.
 function seedDepartment_(ss) {
   const sh = ss.getSheetByName('Departments');
