@@ -1316,6 +1316,14 @@ function formatDate_(v) {
   return isNaN(d.getTime()) ? '' : Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 function escapeHtml_(s) {
-  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;
-  ',"'":'&#39;'}[c]));
+  // Escape characters that have special meaning in HTML.
+  const entities = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+
+  return String(s || '').replace(/[&<>"']/g, character => entities[character]);
 }
