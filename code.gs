@@ -864,7 +864,7 @@ function requireFaculty_(ticket, departmentId) {
   const session = verifyStudentSessionToken_(ticket), id = normalizeId_(departmentId);
   if (!id || session.departmentId !== id) throw new Error('Invalid department session.');
   requireDepartment_(id);
-  if (!isDepartmentFaculty_(session.email,id)) throw new Error('Faculty access has been removed.');
+  if (!isAdministrator_(session.email) && !isDepartmentFaculty_(session.email,id)) throw new Error('Faculty access has been removed.');
   return session;
 }
 function getFacultyDepartmentData(ticket, departmentId) {
@@ -1002,7 +1002,7 @@ function handleGoogleOAuthCallback_(request) {
       return oauthErrorPage_('Access is limited to verified @nbss.edu Google accounts. Close this window and try again.');
     }
 
-    if (purpose === 'faculty' && !isDepartmentFaculty_(email, departmentId)) return oauthErrorPage_('This Google account is not assigned as faculty for this department.');
+    if (purpose === 'faculty' && !isAdministrator_(email) && !isDepartmentFaculty_(email, departmentId)) return oauthErrorPage_('This Google account is not authorized for this department.');
     if (purpose === 'admin' && !isAdministrator_(email)) {
       return oauthErrorPage_('This Google account is not on the Department Management administrator list. Contact an existing administrator.');
     }
